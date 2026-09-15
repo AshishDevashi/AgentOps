@@ -1,0 +1,14 @@
+# Secure tool gateway
+Gateway is only infrastructure dispatch path. Worker sends execution and invocation IDs, never authority. Load immutable agent/tool versions, identity profile, live policy epoch, user/team status, budget, environment and canonical args from DB. Reject stale or disabled configuration; validate JSON schema; normalize resource references; check tool grant, risk and fixed environment constraints; evaluate OPA; persist decision/audit. For high risk enforce approval regardless of policy allow. Critical tools absent/deny. Re-check same gates at dispatch. Atomically claim invocation and consume valid approval in DB, commit DISPATCHING and audit before calling AWS. Recheck active state at claim; document small revocation-to-external-call race (cannot make DB and AWS atomic). Do not retry uncertain writes, including crashes after claim before call; mark UNKNOWN after lease deadline, reconcile CloudTrail/resource state; only new human-approved invocation can retry when justified. Reads may retry with bounded attempts. Return sanitized typed result; reject oversized results; redact secrets and sensitive values before persisting. No raw boto3 method name from model.
+
+| Tool v1 | Input contract | Result / constraints |
+|---|---|---|
+| aws.ec2.list_instances | region enum, optional state enum | max 100 id/state/tags (allowlisted tags), paginated internally, sandbox account |
+| aws.cloudwatch.get_metrics | instance_id, metric enum CPUUtilization/StatusCheckFailed, window_minutes 5–60 | bounded timestamp/value array, known sandbox instance |
+| aws.cloudwatch.query_demo_logs | log_group_alias, window_minutes 5–30 | fixed query template, redacted <=50 lines; no raw query |
+| aws.s3.inspect_bucket | bucket_alias | boolean public-access configuration only; no object bodies |
+| aws.iam.inspect_demo_role | role_alias | limited policy summary; no raw unrestricted IAM inventory |
+| aws.cost.get_usage | days 1–30 | aggregated service cost, no account identifiers in output |
+| aws.ec2.reboot_instance | instance_id, reason <=256 chars | approved sandbox instance with AgentOpsManaged=true; AWS request ID; high risk; no auto retry |
+
+All schemas strict, ID format checked, aliases server-side; AWS region/environment resolved from profile. `Adapter.execute(ValidatedInvocation, ScopedCredential) -> ToolResult` with status, safe data, provider_request_id, retry classification. Tool registration via reviewed code/config deployment only; portal registry read-only v1. No arbitrary plugin uploads. Fake adapter implements same schemas and idempotency journal.

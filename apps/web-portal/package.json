@@ -1,0 +1,14 @@
+{
+  "name": "@agentops/web-portal",
+  "private": true,
+  "scripts": {
+    "lint": "eslint . --max-warnings=0 && prettier --check eslint.config.mjs package.json tsconfig.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.16.0",
+    "prettier": "3.10.1",
+    "typescript": "5.9.3"
+  }
+}
