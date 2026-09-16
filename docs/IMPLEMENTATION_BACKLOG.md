@@ -7,21 +7,21 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Scaffold monorepo, lock versions, Makefile, CI lint, official license, env example.
 - Acceptance: Clean clone bootstrap and lint; no secrets; human reviews ADR defaults.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: Conditionally accepted on 2026-12-01. ADR defaults approved. Hosted CI and PR validation pending because the local repository has no GitHub remote. See [AO-001 review](adr/AO-001_REVIEW.md).
+- Status: Accepted locally by the project owner. ADR defaults approved. Hosted CI and PR validation pending because the local repository has no GitHub remote. See [AO-001 review](adr/AO-001_REVIEW.md).
 
 ## AO-002 — Compose baseline
 - Dependencies: 001
 - Scope: Compose PostgreSQL, Temporal, Keycloak, OPA; health checks, fake mode.
 - Acceptance: make up ready; no AWS keys; restart preserves DB.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: Implemented and locally verified on 2026-12-01. Human review, hosted CI, and PR validation pending. See [AO-002 review](adr/AO-002_REVIEW.md).
+- Status: Accepted locally by the project owner. Hosted CI and PR validation pending. See [AO-002 review](adr/AO-002_REVIEW.md).
 
 ## AO-003 — Schema and migrations
 - Dependencies: 002
 - Scope: Implement relational schema, roles, RLS, constraints and migration tests.
 - Acceptance: Clean upgrade; cross-team FK/RLS rejection; audit role cannot update.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-003).
 
 ## AO-004 — OIDC and RBAC
 - Dependencies: 003

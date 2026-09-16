@@ -49,7 +49,13 @@ def local_docker_host() -> str:
 
 
 class LocalCompose:
-    def __init__(self, project: str = LOCAL_PROJECT, port: str = "8080") -> None:
+    def __init__(
+        self,
+        project: str = LOCAL_PROJECT,
+        port: str = "8080",
+        *,
+        postgres_access: bool = False,
+    ) -> None:
         if not port.isascii() or not port.isdecimal() or not 0 <= int(port) <= 65535:
             raise ValueError("AGENTOPS_KEYCLOAK_PORT must be a port number (0–65535).")
         self.docker = ["docker", "--host", local_docker_host()]
@@ -65,6 +71,13 @@ class LocalCompose:
             "--env-file",
             str(ROOT / ".env.example"),
         ]
+        if postgres_access:
+            self.argv.extend(
+                [
+                    "--file",
+                    str(ROOT / "infrastructure/local/postgres/compose-access.yaml"),
+                ]
+            )
         self.env = os.environ.copy()
         self.env.pop("DOCKER_HOST", None)
         self.env.pop("DOCKER_CONTEXT", None)

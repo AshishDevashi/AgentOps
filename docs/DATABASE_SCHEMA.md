@@ -28,3 +28,20 @@ SQL migrations generated in AO-003, reviewed against this relational contract. U
 | runtime_sessions | execution_id, turn, token_hash, audience, expires_at, revoked_at nullable | unique token_hash; expiry index |
 
 Use separate schemas/DB roles for Temporal, application, audit writer and migration. Application roles no DDL; audit writer INSERT only plus locked append procedure, read role separate. Hash chain serializes via locked head row; external periodically signed/checkpointed digest required for tamper evidence against DB admins. Store only redacted audit/event payloads. Encrypt exact invocation arguments with envelope key; never put raw args in workflow history. Retention proposed: execution outputs 30 days, usage 90, audit 365; deletion jobs documented, legal hold overrides; immutable audit archives lifecycle managed separately. Add DB row-level security defense-in-depth for scoped tables with transaction-local context, no BYPASSRLS for request roles; test connection-pool reset. Internal worker identities use explicit scoped operations, not human RLS bypass. Index every FK used for joins; migration rollback/restore rehearsed.
+
+## Migration baseline
+
+Revision `0001` creates the application tables in the `agentops` schema.
+Roles are provisioned separately. The migration login owns the schema.
+The control API's team policies require both a selected team and an active
+database membership for the verified actor. Service roles can access their
+granted tables only within an explicit transaction-local team scope.
+
+Version pointers reference a version of the same parent and team. Approval
+requests reference the invocation's exact digest. The audit writer can
+insert within scope and the audit reader can read within active membership.
+Audit chain creation and outbox delivery are implemented in AO-008.
+
+Run `make db-test` to validate clean upgrade, downgrade and reapply in a
+disposable PostgreSQL project, plus cross-team RLS and foreign-key rejection,
+pool reset, role escalation, and append-only audit privileges.

@@ -46,6 +46,19 @@ job for SQL errors, and confirm that Keycloak's loopback port is available.
 Re-run `make up` after correcting the issue. Reserve reset for intentionally
 discarding synthetic state.
 
+### Application migrations
+
+Run `database/roles.sql` as the provisioning administrator in the
+`agentops` database, then provision credentials through the environment's
+secret store for the separate logins. Supply a psycopg SQLAlchemy URL in
+`AGENTOPS_MIGRATION_DSN` for the `agentops_migration` login and run
+`make db-upgrade`. The normal runtime logins cannot run migrations.
+
+`make db-test` creates a disposable PostgreSQL instance using Compose, with
+a loopback-only test port and synthetic login credentials. It runs the
+migration round trip and isolation suite, then removes its data volume.
+Rehearse destructive downgrades in an isolated restore.
+
 ## Staging deploy
 Confirm account/region, quota, model access, budget and sandbox tags. Bootstrap remote state; run fmt/validate/plan, review IAM/network/cost, manual apply via approved environment; run migrations then smoke tests. Deploy digest, verify readiness, audit and traces. Roll back app to prior compatible digest; DB restore or forward fix, never blindly downgrade migrations. Destroy staging after approval and check residual charges.
 ## Incident response

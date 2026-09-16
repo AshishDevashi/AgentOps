@@ -1,0 +1,10 @@
+# Batch 01 core platform
+
+Authorized scope is AO-003 through AO-012. The project owner accepted AO-001 and
+AO-002 based on the reported local evidence. Starting commit is `26347b6` on
+the local branch `batch-01/core-platform`.
+
+Implement in backlog order and validate each ticket before creating its local
+commit. Preserve ADR-001 through ADR-019. Use local Compose and synthetic data.
+
+- AO-003 implemented and verified with real PostgreSQL.

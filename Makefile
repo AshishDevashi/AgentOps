@@ -2,7 +2,7 @@ PY_RUN := uv run --locked
 PORTAL := pnpm --filter @agentops/web-portal
 LOCAL_COMPOSE := $(PY_RUN) python scripts/local_compose.py
 
-.PHONY: bootstrap check-config lint typecheck test security compose-config up down status logs integration e2e demo reset-demo
+.PHONY: db-upgrade db-test bootstrap check-config lint typecheck test security compose-config up down status logs integration e2e demo reset-demo
 
 bootstrap:
 	@test "$$(uv --version | cut -d ' ' -f 2)" = "$$(cat .uv-version)" || { echo "Install uv $$(cat .uv-version)." >&2; exit 1; }
@@ -37,6 +37,12 @@ security: check-config
 
 compose-config:
 	docker compose --file compose.yaml --env-file .env.example config --quiet
+
+db-upgrade:
+	$(PY_RUN) alembic upgrade head
+
+db-test: check-config
+	$(PY_RUN) pytest -m integration tests/integration/test_database.py
 
 up: check-config
 	$(LOCAL_COMPOSE) up

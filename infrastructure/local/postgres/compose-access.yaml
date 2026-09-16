@@ -1,0 +1,13 @@
+# Opt-in loopback access for local integration and migration clients.
+services:
+  postgres:
+    networks: [backend, postgres-client]
+    ports:
+      - target: 5432
+        published: "${AGENTOPS_POSTGRES_PORT:-0}"
+        host_ip: 127.0.0.1
+        protocol: tcp
+
+networks:
+  postgres-client:
+    driver: bridge
