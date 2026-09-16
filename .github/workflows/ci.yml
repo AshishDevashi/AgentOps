@@ -50,3 +50,5 @@ jobs:
       - run: make typecheck
       - run: make test
       - run: make security
+      - run: make compose-config
+      - run: make integration

@@ -1,0 +1,8 @@
+{
+  "realm": "agentops-local",
+  "displayName": "AgentOps Local",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false
+}

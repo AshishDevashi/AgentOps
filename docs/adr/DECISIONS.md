@@ -5,16 +5,16 @@ The project owner accepted the existing defaults for ADR-008 through ADR-019 on 
 
 | ADR | Accepted decision | Rationale and trade-off |
 |---|---|---|
-| ADR-008 | Temporal workflow orchestration | Durable approvals and replay, with operational overhead compared with a custom queue. |
-| ADR-009 | Open Policy Agent | Independent deterministic evaluation and a policy bundle lifecycle. |
-| ADR-010 | PostgreSQL and transactional outbox | Atomic approvals and audit, with business state coupled to PostgreSQL. |
+| [ADR-008](ADR-008.md) | Temporal workflow orchestration | Durable approvals and replay, with operational overhead compared with a custom queue. |
+| [ADR-009](ADR-009.md) | Open Policy Agent | Independent deterministic evaluation and a policy bundle lifecycle. |
+| [ADR-010](ADR-010.md) | PostgreSQL and transactional outbox | Atomic approvals and audit, with business state coupled to PostgreSQL. |
 | ADR-011 | Gateway-only AWS credentials | Enforces the tool boundary and concentrates privileged access in the gateway. |
 | ADR-012 | Fixed, controlled tool adapters | Reduces the attack surface and limits extensibility. |
 | ADR-013 | Isolated task per model turn, subject to performance validation | Releases compute during approvals and incurs task startup overhead. |
 | ADR-014 | No blind retries of ambiguous external writes | Avoids duplicate writes and requires reconciliation of unknown outcomes. |
 | ADR-015 | OIDC Backend for Frontend | Protects browser tokens and requires session and CSRF controls. |
 | ADR-016 | Immutable versions and live policy epoch | Preserves reproducibility and revocation. Stale executions stop. |
-| ADR-017 | Local fake providers | Supports credential-free local checks. Real staging tests remain mandatory. |
+| [ADR-017](ADR-017.md) | Local fake providers | Supports credential-free local checks. Real staging tests remain mandatory. |
 | ADR-018 | React/FastAPI monorepo | Keeps component boundaries and shared contracts in one repository. |
 | ADR-019 | Signed audit checkpoints | Supports tamper detection and requires signing key and retention management. |
 

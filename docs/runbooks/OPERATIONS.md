@@ -2,12 +2,50 @@
 ## Local setup
 Follow the [foundation checks](../../README.md#foundation-checks) to install the
 locked toolchain and run the current checks. Copy `.env.example` to `.env` to
-prepare local fake mode.
+prepare local fake mode if you need a local configuration file.
 
-After the Compose baseline and reference agents are implemented, install Docker
-Compose, run `make up` and `make demo`, and verify readiness and login with
-seeded local-only users. Reset only synthetic DB data with explicit local
-confirmation. `make down` will preserve volumes by default.
+Use a local Linux Docker Engine or Docker Desktop with Compose. The commands
+select a Compose project scoped to the absolute checkout path and require a Unix
+Docker socket. Use the same checkout to stop and restart a stack with its
+existing volume.
+
+| Command | Behavior |
+|---|---|
+| `make compose-config` | Renders and validates Compose configuration without starting containers. |
+| `make up` | Validates fake-mode configuration, starts the services, waits up to four minutes for Compose readiness, then checks Temporal gRPC and Keycloak loopback discovery with bounded timeouts. Initial image pulls can add time. |
+| `make status` | Lists service status, health, and the exit status of the Temporal schema setup job. Exit 0 for that job is expected. |
+| `make logs` | Prints the last 100 log lines per service. |
+| `make down` | Stops and removes the project's containers and network while preserving the PostgreSQL named volume. |
+| `make reset-demo CONFIRM_LOCAL_RESET=1` | Removes the checkout's local stack and its database volume. Includes all local PostgreSQL data, Temporal history, and Keycloak state. Requires explicit confirmation and a Unix Docker socket. |
+| `make integration` | Uses a uniquely named disposable project and an ephemeral loopback port. Checks readiness, service isolation, policy, and persistence, then removes the test project and its volume. |
+
+On an engine with support for the requested architecture, set
+`DOCKER_DEFAULT_PLATFORM=linux/arm64` or `DOCKER_DEFAULT_PLATFORM=linux/amd64`
+when invoking `make integration` to verify that image variant explicitly.
+
+PostgreSQL 17.12 serves separate `agentops`, `temporal`,
+`temporal_visibility`, and `keycloak` databases. Keycloak and Temporal use
+separate non-superuser roles. The `agentops` database is empty for AO-003.
+PostgreSQL initializes roles and databases on first startup. The pinned
+Temporal 1.32.2 admin tools initialize and update only the Temporal schemas
+before the server starts.
+
+Keycloak 26.8.2 serves the imported `agentops-local` realm at
+`http://127.0.0.1:8080/realms/agentops-local` by default. Keycloak alone joins
+the bridge used for the loopback binding. The management health endpoint is
+unpublished. The bootstrap administrator in the Compose file is
+for disposable local data. Keycloak imports missing realms on startup and
+preserves an existing realm on restart.
+
+OPA 1.23.0 listens on the internal network and loads the read-only bootstrap
+policy at `data.agentops.authz.decision`. Every input receives a denial until
+the policy engine ticket introduces reviewed authorization rules.
+
+If startup fails, check `make status` and `make logs`. Check the Temporal schema
+job for SQL errors, and confirm that Keycloak's loopback port is available.
+Re-run `make up` after correcting the issue. Reserve reset for intentionally
+discarding synthetic state.
+
 ## Staging deploy
 Confirm account/region, quota, model access, budget and sandbox tags. Bootstrap remote state; run fmt/validate/plan, review IAM/network/cost, manual apply via approved environment; run migrations then smoke tests. Deploy digest, verify readiness, audit and traces. Roll back app to prior compatible digest; DB restore or forward fix, never blindly downgrade migrations. Destroy staging after approval and check residual charges.
 ## Incident response

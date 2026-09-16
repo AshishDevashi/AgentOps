@@ -32,3 +32,4 @@ files = ["scripts", "tests"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "--strict-config --strict-markers"
+markers = ["integration: requires a local Docker Engine and Docker Compose"]

@@ -5,7 +5,7 @@ Approved architectural direction and detailed design baseline v1.0 (2026-12-01).
 1. Read AGENTS.md and docs/PRODUCT_REQUIREMENTS.md.
 2. Read SYSTEM_ARCHITECTURE, THREAT_MODEL and the ADRs.
 3. Read the relevant contracts and specifications for the first backlog ticket.
-4. Implement AO-001 only, verify its acceptance criteria, and submit a review. Do not generate the whole platform in one pass.
+4. Implement the next approved backlog ticket, verify its acceptance criteria, and submit it for review.
 
 ## Document map
 - docs/PRODUCT_REQUIREMENTS.md and SRS.md: scope and requirements.
@@ -47,9 +47,31 @@ advisories. Stage intended source files before running the secret check so it
 includes new files. See the workflow for tool download pins and the same checks
 on pull requests.
 
-`make up`, `make down` and `make integration` are reserved for the AO-002
-Compose baseline. The browser and demo targets report their prerequisite
-tickets until those features exist. `make reset-demo` already requires
-`CONFIRM_LOCAL_RESET=1`. Synthetic demo data arrives in AO-020.
 See [the foundation review](docs/adr/AO-001_REVIEW.md)
 for open decisions and [the license](LICENSE) for the terms of use.
+
+## Local Compose
+
+Use a local Docker Engine and the Docker Compose plugin. Run the foundation
+bootstrap first, then start the fake-mode infrastructure.
+
+```sh
+make compose-config
+make up
+make status
+make logs
+make integration
+make down
+```
+
+Keycloak OIDC discovery is available at
+`http://127.0.0.1:8080/realms/agentops-local/.well-known/openid-configuration`.
+Set `AGENTOPS_KEYCLOAK_PORT` to a different local port if 8080 is occupied.
+PostgreSQL, Temporal, OPA, and Keycloak management have no published host ports.
+The stack uses synthetic database credentials and requires no AWS or model API keys.
+
+`make down` preserves database data. To erase the local Compose database
+volume for this checkout, run `make reset-demo CONFIRM_LOCAL_RESET=1`.
+The smoke suite runs in its own temporary Compose project and cleans up the
+synthetic data it creates. See the [local operations runbook](docs/runbooks/OPERATIONS.md#local-setup)
+for readiness, command behavior, and troubleshooting.

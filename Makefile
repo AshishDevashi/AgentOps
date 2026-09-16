@@ -1,7 +1,8 @@
 PY_RUN := uv run --locked
 PORTAL := pnpm --filter @agentops/web-portal
+LOCAL_COMPOSE := $(PY_RUN) python scripts/local_compose.py
 
-.PHONY: bootstrap check-config lint typecheck test security up down integration e2e demo reset-demo
+.PHONY: bootstrap check-config lint typecheck test security compose-config up down status logs integration e2e demo reset-demo
 
 bootstrap:
 	@test "$$(uv --version | cut -d ' ' -f 2)" = "$$(cat .uv-version)" || { echo "Install uv $$(cat .uv-version)." >&2; exit 1; }
@@ -25,7 +26,7 @@ typecheck:
 	$(PORTAL) run typecheck
 
 test:
-	$(PY_RUN) pytest
+	$(PY_RUN) pytest -m 'not integration'
 
 security: check-config
 	gitleaks git --log-opts=--all --redact .
@@ -34,9 +35,17 @@ security: check-config
 	$(PY_RUN) pip-audit --local
 	pnpm audit
 
-up down integration:
-	@echo "$@ requires the Compose baseline from AO-002." >&2
-	@exit 1
+compose-config:
+	docker compose --file compose.yaml --env-file .env.example config --quiet
+
+up: check-config
+	$(LOCAL_COMPOSE) up
+
+down status logs reset-demo:
+	$(LOCAL_COMPOSE) $@
+
+integration: check-config
+	$(PY_RUN) pytest -m integration tests/integration
 
 e2e:
 	@echo "e2e requires the portal and workflows from AO-018 and AO-019." >&2
@@ -44,9 +53,4 @@ e2e:
 
 demo:
 	@echo "demo requires the reference agents and fixtures from AO-020." >&2
-	@exit 1
-
-reset-demo:
-	@test "$${CONFIRM_LOCAL_RESET:-}" = "1" || { echo "Local demo reset requires CONFIRM_LOCAL_RESET=1." >&2; exit 1; }
-	@echo "reset-demo requires local synthetic demo data from AO-020." >&2
 	@exit 1

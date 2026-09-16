@@ -14,7 +14,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Compose PostgreSQL, Temporal, Keycloak, OPA; health checks, fake mode.
 - Acceptance: make up ready; no AWS keys; restart preserves DB.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified on 2026-12-01. Human review, hosted CI, and PR validation pending. See [AO-002 review](adr/AO-002_REVIEW.md).
 
 ## AO-003 — Schema and migrations
 - Dependencies: 002

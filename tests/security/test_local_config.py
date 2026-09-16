@@ -60,10 +60,9 @@ def test_rejects_dotenv_symlink(tmp_path: Path) -> None:
     [
         ("", "requires CONFIRM_LOCAL_RESET=1"),
         ("0", "requires CONFIRM_LOCAL_RESET=1"),
-        ("1", "requires local synthetic demo data from AO-020"),
     ],
 )
-def test_reset_is_guarded_and_unavailable(confirmation: str, message: str) -> None:
+def test_reset_requires_confirmation(confirmation: str, message: str) -> None:
     result = run(
         ["make", "reset-demo", f"CONFIRM_LOCAL_RESET={confirmation}"],
         cwd=ROOT,
