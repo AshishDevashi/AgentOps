@@ -28,7 +28,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: BFF session, CSRF, memberships, seeded teams.
 - Acceptance: Invalid token, CSRF, inactive membership and cross-team tests.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-004).
 
 ## AO-005 — Agent registry
 - Dependencies: 004

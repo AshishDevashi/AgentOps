@@ -8,3 +8,5 @@ Implement in backlog order and validate each ticket before creating its local
 commit. Preserve ADR-001 through ADR-019. Use local Compose and synthetic data.
 
 - AO-003 implemented and verified with real PostgreSQL.
+
+- AO-004 implemented and locally verified. implement Keycloak BFF sessions and RBAC.

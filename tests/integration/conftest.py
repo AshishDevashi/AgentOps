@@ -20,13 +20,16 @@ ROLES = ("migration", "control", "worker", "gateway", "audit_writer", "audit_rea
 @dataclass(frozen=True)
 class Database:
     engines: dict[str, Engine]
+    compose: LocalCompose
     migrated_from_empty: bool
     round_trip: bool
 
 
 @pytest.fixture(scope="session")
 def database() -> Iterator[Database]:
-    compose = LocalCompose(project=f"agentops-db-{uuid4().hex}", postgres_access=True)
+    compose = LocalCompose(
+        project=f"agentops-db-{uuid4().hex}", port="0", postgres_access=True
+    )
     compose.env["AGENTOPS_POSTGRES_PORT"] = "0"
     engines: dict[str, Engine] = {}
     try:
@@ -94,7 +97,7 @@ def database() -> Iterator[Database]:
                         ).scalar_one()
                         is not None
                     )
-        yield Database(engines, migrated_from_empty=True, round_trip=True)
+        yield Database(engines, compose, migrated_from_empty=True, round_trip=True)
     finally:
         for engine in engines.values():
             engine.dispose()

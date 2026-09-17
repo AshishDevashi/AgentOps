@@ -12,3 +12,7 @@ at the batch start. Batch-specific checks are recorded at each ticket boundary.
   write role separation, and append-only behavior.
 - Initial runs caught ambiguous fixture parameter types and an overly broad
   invocation of the membership policy helper. Corrected both and reran.
+
+## AO-004
+
+PASS `make identity-test`. Seven tests passed in 25.83 s against real Keycloak and PostgreSQL plus signed-token negatives. Covers code and PKCE, session rotation, issuer, audience, signature, expiry, nonce, CSRF, inactive membership, cross-team denial, and role escalation. The loopback IdP sets Secure cookies. The test client emulates browser cookie handling only on the pinned loopback origin. Starlette reports a test-client deprecation warning for HTTPX.

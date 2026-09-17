@@ -59,6 +59,22 @@ a loopback-only test port and synthetic login credentials. It runs the
 migration round trip and isolation suite, then removes its data volume.
 Rehearse destructive downgrades in an isolated restore.
 
+### Local browser identity
+
+The local realm imports the `agentops-bff` PKCE client and synthetic operator
+and approver profiles on a fresh Keycloak database. Existing realms are
+preserved. For a retained realm, import the revised client and profiles
+through Keycloak administration before using the new endpoints.
+
+Set `AGENTOPS_OIDC_ISSUER` to the loopback realm issuer and run
+`make db-seed-identity` with the migration DSN to seed database memberships.
+The Control API uses `AGENTOPS_CONTROL_DSN`, `AGENTOPS_OIDC_CLIENT_ID`,
+`AGENTOPS_WEB_ORIGIN`, and `AGENTOPS_BFF_SIGNING_KEY`. Supply a cryptographically
+random key of at least 32 bytes as hex through the environment. For the checked-in
+local client, use `https://127.0.0.1:8090` as the origin and configure
+`AGENTOPS_TLS_CERT` and `AGENTOPS_TLS_KEY` for `make api`. Run
+`make identity-test` for the disposable Keycloak and PostgreSQL integration.
+
 ## Staging deploy
 Confirm account/region, quota, model access, budget and sandbox tags. Bootstrap remote state; run fmt/validate/plan, review IAM/network/cost, manual apply via approved environment; run migrations then smoke tests. Deploy digest, verify readiness, audit and traces. Roll back app to prior compatible digest; DB restore or forward fix, never blindly downgrade migrations. Destroy staging after approval and check residual charges.
 ## Incident response

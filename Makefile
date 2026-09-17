@@ -2,7 +2,7 @@ PY_RUN := uv run --locked
 PORTAL := pnpm --filter @agentops/web-portal
 LOCAL_COMPOSE := $(PY_RUN) python scripts/local_compose.py
 
-.PHONY: db-upgrade db-test bootstrap check-config lint typecheck test security compose-config up down status logs integration e2e demo reset-demo
+.PHONY: api identity-test db-upgrade db-test db-seed-identity bootstrap check-config lint typecheck test security compose-config up down status logs integration e2e demo reset-demo
 
 bootstrap:
 	@test "$$(uv --version | cut -d ' ' -f 2)" = "$$(cat .uv-version)" || { echo "Install uv $$(cat .uv-version)." >&2; exit 1; }
@@ -40,6 +40,15 @@ compose-config:
 
 db-upgrade:
 	$(PY_RUN) alembic upgrade head
+
+db-seed-identity:
+	$(PY_RUN) python -m scripts.seed_local_identity
+
+api:
+	$(PY_RUN) uvicorn --app-dir apps/control-api agentops_api.main:from_environment --factory --host 127.0.0.1 --port 8090 --no-access-log --ssl-certfile "$$(printenv AGENTOPS_TLS_CERT)" --ssl-keyfile "$$(printenv AGENTOPS_TLS_KEY)"
+
+identity-test: check-config
+	$(PY_RUN) pytest tests/security/test_oidc.py tests/integration/test_identity.py
 
 db-test: check-config
 	$(PY_RUN) pytest -m integration tests/integration/test_database.py

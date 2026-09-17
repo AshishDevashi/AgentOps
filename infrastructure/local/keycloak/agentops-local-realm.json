@@ -4,5 +4,54 @@
   "enabled": true,
   "sslRequired": "none",
   "registrationAllowed": false,
-  "resetPasswordAllowed": false
+  "resetPasswordAllowed": false,
+  "clients": [
+    {
+      "clientId": "agentops-bff",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "https://127.0.0.1:8090/api/v1/auth/callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "users": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "username": "local-operator",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Local",
+      "lastName": "Operator",
+      "email": "operator@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-operator-demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "username": "local-approver",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Local",
+      "lastName": "Approver",
+      "email": "approver@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-approver-demo",
+          "temporary": false
+        }
+      ]
+    }
+  ]
 }

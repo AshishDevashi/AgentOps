@@ -28,5 +28,14 @@ Base `/api/v1`, JSON UTF-8, OIDC browser session via BFF secure HttpOnly SameSit
 
 Execution request example: `{ "team_id":"<uuid>", "agent_version_id":"<uuid>", "environment_id":"<uuid>", "task":"Investigate sandbox health" }`. Response `{ "id":"<uuid>", "state":"QUEUED", "revision":1, "created_at":"2026-12-01T12:00:00Z" }` (additional immutable identifiers included). Approval input digest is hex SHA-256; reason 1–1000 chars. SSE events `id: <sequence>` and `event: execution.state|tool.decision|approval.updated|execution.result`; data contains execution_id, seq, timestamp, redacted payload. Resume from last ID; if retained cursor missing, return 410 and reload snapshot. Recheck membership on stream reconnect and every 30s; heartbeat 15s. No prompts/credentials in SSE.
 
+### Browser identity
+
+`GET /api/v1/auth/login` starts an authorization-code flow with S256 PKCE.
+`GET /api/v1/auth/callback` consumes a one-time state and rotates the server
+session after the ID token is verified. `GET /api/v1/me` also returns a
+session-bound `csrf_token`. Send it in `X-CSRF-Token` with the configured
+`Origin` on writes. `POST /api/v1/auth/logout` revokes the session and
+clears its cookie.
+
 ## Internal interface
 `POST /internal/turns/{id}/model` runner scoped token, message refs, model request; proxy loads configuration server-side, returns typed response. `POST /internal/turns/{id}/result` runner submits decision with turn nonce; one committed result per turn. `GET /internal/turns/{id}/context` returns bounded redacted task/context. `POST /internal/invocations` worker proposes stable ordinal and args; `POST /internal/invocations/{id}/dispatch` worker requests dispatch; gateway independently loads exact authorized state. `GET /internal/invocations/{id}` worker status; `POST /internal/invocations/{id}/reconcile` admin-mediated via control API (no external repeat). No public route for internal APIs. Publish OpenAPI 3.1 in implementation, generate TS client, validate schema compatibility in CI. Health `/livez` process; `/readyz` dependency readiness; neither exposes secrets.

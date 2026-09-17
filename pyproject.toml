@@ -5,6 +5,11 @@ requires-python = "==3.12.*"
 license = "Apache-2.0"
 dependencies = [
     "alembic==1.20.1",
+    "fastapi==0.165.0",
+    "httpx==0.29.0",
+    "pyjwt[crypto]==2.15.1",
+    "pydantic==2.14.4",
+    "uvicorn==0.55.0",
     "psycopg[binary]==3.3.9",
     "sqlalchemy==2.1.9",
 ]
@@ -30,10 +35,11 @@ select = ["E4", "E7", "E9", "F", "I"]
 python_version = "3.12"
 strict = true
 explicit_package_bases = true
-files = ["database", "scripts", "tests"]
+files = ["apps/control-api", "database", "scripts", "tests"]
+mypy_path = ["apps/control-api"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "apps/control-api"]
 addopts = "--strict-config --strict-markers"
 markers = ["integration: requires a local Docker Engine and Docker Compose"]
