@@ -42,7 +42,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Fixed tool schemas, risk classifications and typed fake outputs.
 - Acceptance: Unknown tool/extra args rejected; schema contract tests.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-006).
 
 ## AO-007 — Policy bundles
 - Dependencies: 006

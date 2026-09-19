@@ -1,0 +1,379 @@
+[
+  {
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "region": {
+          "enum": [
+            "eu-west-2",
+            "us-east-1",
+            "us-west-2"
+          ],
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "running",
+            "stopping",
+            "stopped",
+            "shutting-down",
+            "terminated"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "type": "object"
+    },
+    "name": "aws.ec2.list_instances",
+    "output_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "instances": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 19,
+                "minLength": 1,
+                "pattern": "^i-([0-9a-f]{8}|[0-9a-f]{17})$",
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "pending",
+                  "running",
+                  "stopping",
+                  "stopped",
+                  "shutting-down",
+                  "terminated"
+                ],
+                "type": "string"
+              },
+              "tags": {
+                "additionalProperties": false,
+                "properties": {
+                  "AgentOpsManaged": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "Name": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "state",
+              "tags"
+            ],
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": "array"
+        }
+      },
+      "required": [
+        "instances"
+      ],
+      "type": "object"
+    },
+    "risk": "low",
+    "version": 1
+  },
+  {
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "instance_id": {
+          "maxLength": 19,
+          "minLength": 1,
+          "pattern": "^i-([0-9a-f]{8}|[0-9a-f]{17})$",
+          "type": "string"
+        },
+        "metric": {
+          "enum": [
+            "CPUUtilization",
+            "StatusCheckFailed"
+          ],
+          "type": "string"
+        },
+        "window_minutes": {
+          "maximum": 60,
+          "minimum": 5,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "instance_id",
+        "metric",
+        "window_minutes"
+      ],
+      "type": "object"
+    },
+    "name": "aws.cloudwatch.get_metrics",
+    "output_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "points": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "timestamp": {
+                "maxLength": 20,
+                "minLength": 1,
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+                "type": "string"
+              },
+              "value": {
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "timestamp",
+              "value"
+            ],
+            "type": "object"
+          },
+          "maxItems": 60,
+          "type": "array"
+        }
+      },
+      "required": [
+        "points"
+      ],
+      "type": "object"
+    },
+    "risk": "low",
+    "version": 1
+  },
+  {
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "log_group_alias": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "type": "string"
+        },
+        "window_minutes": {
+          "maximum": 30,
+          "minimum": 5,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "log_group_alias",
+        "window_minutes"
+      ],
+      "type": "object"
+    },
+    "name": "aws.cloudwatch.query_demo_logs",
+    "output_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "lines": {
+          "items": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "type": "array"
+        }
+      },
+      "required": [
+        "lines"
+      ],
+      "type": "object"
+    },
+    "risk": "medium",
+    "version": 1
+  },
+  {
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "bucket_alias": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "bucket_alias"
+      ],
+      "type": "object"
+    },
+    "name": "aws.s3.inspect_bucket",
+    "output_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "block_public_acls": {
+          "type": "boolean"
+        },
+        "block_public_policy": {
+          "type": "boolean"
+        },
+        "ignore_public_acls": {
+          "type": "boolean"
+        },
+        "restrict_public_buckets": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "block_public_acls",
+        "ignore_public_acls",
+        "block_public_policy",
+        "restrict_public_buckets"
+      ],
+      "type": "object"
+    },
+    "risk": "low",
+    "version": 1
+  },
+  {
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "role_alias": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role_alias"
+      ],
+      "type": "object"
+    },
+    "name": "aws.iam.inspect_demo_role",
+    "output_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "has_permissions_boundary": {
+          "type": "boolean"
+        },
+        "inline_policy_count": {
+          "maximum": 10,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "inline_policy_count",
+        "has_permissions_boundary"
+      ],
+      "type": "object"
+    },
+    "risk": "medium",
+    "version": 1
+  },
+  {
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "days": {
+          "maximum": 30,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "days"
+      ],
+      "type": "object"
+    },
+    "name": "aws.cost.get_usage",
+    "output_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "services": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "cost_microusd": {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "service": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "service",
+              "cost_microusd"
+            ],
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": "array"
+        }
+      },
+      "required": [
+        "services"
+      ],
+      "type": "object"
+    },
+    "risk": "low",
+    "version": 1
+  },
+  {
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "instance_id": {
+          "maxLength": 19,
+          "minLength": 1,
+          "pattern": "^i-([0-9a-f]{8}|[0-9a-f]{17})$",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "instance_id",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "name": "aws.ec2.reboot_instance",
+    "output_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "request_id": {
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id"
+      ],
+      "type": "object"
+    },
+    "risk": "high",
+    "version": 1
+  }
+]

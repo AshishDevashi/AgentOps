@@ -12,3 +12,11 @@ Gateway is only infrastructure dispatch path. Worker sends execution and invocat
 | aws.ec2.reboot_instance | instance_id, reason <=256 chars | approved sandbox instance with AgentOpsManaged=true; AWS request ID; high risk; no auto retry |
 
 All schemas strict, ID format checked, aliases server-side; AWS region/environment resolved from profile. `Adapter.execute(ValidatedInvocation, ScopedCredential) -> ToolResult` with status, safe data, provider_request_id, retry classification. Tool registration via reviewed code/config deployment only; portal registry read-only v1. No arbitrary plugin uploads. Fake adapter implements same schemas and idempotency journal.
+
+AO-006 installs the reviewed [tool catalog](../../contracts/tool-catalog-v1.json)
+with a versioned migration snapshot. `make tools-schema` regenerates both
+artifacts for review. The read API returns only installed versions granted by
+an enabled profile in the selected team. Synthetic adapters validate input
+again at entry, validate their output, and reject changed invocation digests.
+Their journal is process-local and their results remain deterministic across
+restarts. Durable dispatch and reconciliation are scheduled for AO-015.

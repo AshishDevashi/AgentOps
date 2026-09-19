@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
-from agentops_api import agents, auth
+from agentops_api import agents, auth, tools
 from agentops_api.oidc import OIDC, Settings
 from agentops_api.problems import Problem, problem_response
 from database.connection import postgres_engine
@@ -25,6 +25,7 @@ def create_app(*, settings: Settings, engine: Engine) -> FastAPI:
     app.state.services = auth.Services(engine, settings, OIDC(settings))
     app.include_router(auth.router)
     app.include_router(agents.router)
+    app.include_router(tools.router)
 
     @app.middleware("http")
     async def correlate(

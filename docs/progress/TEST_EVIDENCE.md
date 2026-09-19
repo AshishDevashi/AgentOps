@@ -20,3 +20,7 @@ PASS `make identity-test`. Seven tests passed in 25.83 s against real Keycloak a
 ## AO-005
 
 PASS `make registry-test` equivalent pytest invocation. 11 passed in 7.02 s. Verified duplicate YAML keys, custom tags and aliases, unexpected URL, code and ARN fields, catalog rejection, JSON/YAML digest parity, profile grants, cross-team denial, exact mutation replay, revision conflicts, and immutable published versions on real PostgreSQL. Initial fixture used an unbound JSON literal and was corrected.
+
+## AO-006
+
+PASS `make tool-test`. 10 passed in 7.06 s. Seven adapter schema-parity cases, malformed input/output and unknown versions, immutable synthetic invocation replay, generated snapshot parity, and real PostgreSQL catalog grants. Renamed a duplicate pytest module basename and reran.
