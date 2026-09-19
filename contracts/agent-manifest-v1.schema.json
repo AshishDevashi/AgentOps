@@ -1,0 +1,200 @@
+{
+  "$defs": {
+    "AgentSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "identityProfile": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "title": "Identityprofile",
+          "type": "string"
+        },
+        "instructions": {
+          "maxLength": 8192,
+          "minLength": 1,
+          "title": "Instructions",
+          "type": "string"
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelChoice"
+        },
+        "policy": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "title": "Policy",
+          "type": "string"
+        },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/ToolRef"
+          },
+          "maxItems": 20,
+          "title": "Tools",
+          "type": "array"
+        }
+      },
+      "required": [
+        "description",
+        "instructions",
+        "model",
+        "identityProfile",
+        "policy",
+        "tools",
+        "limits"
+      ],
+      "title": "AgentSpec",
+      "type": "object"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "properties": {
+        "maxActiveSeconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 300,
+          "title": "Maxactiveseconds",
+          "type": "integer"
+        },
+        "maxElapsedSeconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 86400,
+          "title": "Maxelapsedseconds",
+          "type": "integer"
+        },
+        "maxModelTurns": {
+          "exclusiveMinimum": 0,
+          "maximum": 12,
+          "title": "Maxmodelturns",
+          "type": "integer"
+        },
+        "maxToolCalls": {
+          "exclusiveMinimum": 0,
+          "maximum": 20,
+          "title": "Maxtoolcalls",
+          "type": "integer"
+        },
+        "maxTotalTokens": {
+          "exclusiveMinimum": 0,
+          "maximum": 16000,
+          "title": "Maxtotaltokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "maxToolCalls",
+        "maxModelTurns",
+        "maxTotalTokens",
+        "maxActiveSeconds",
+        "maxElapsedSeconds"
+      ],
+      "title": "Limits",
+      "type": "object"
+    },
+    "Metadata": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Metadata",
+      "type": "object"
+    },
+    "ModelChoice": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$",
+          "title": "Model",
+          "type": "string"
+        },
+        "provider": {
+          "enum": [
+            "fake",
+            "openai_compatible",
+            "bedrock"
+          ],
+          "title": "Provider",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "model"
+      ],
+      "title": "ModelChoice",
+      "type": "object"
+    },
+    "ToolRef": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 128,
+          "minLength": 3,
+          "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "ToolRef",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "agentops.io/v1",
+      "title": "Apiversion",
+      "type": "string"
+    },
+    "kind": {
+      "const": "Agent",
+      "title": "Kind",
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/Metadata"
+    },
+    "spec": {
+      "$ref": "#/$defs/AgentSpec"
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "title": "Manifest",
+  "type": "object"
+}

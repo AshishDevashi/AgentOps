@@ -16,3 +16,7 @@ at the batch start. Batch-specific checks are recorded at each ticket boundary.
 ## AO-004
 
 PASS `make identity-test`. Seven tests passed in 25.83 s against real Keycloak and PostgreSQL plus signed-token negatives. Covers code and PKCE, session rotation, issuer, audience, signature, expiry, nonce, CSRF, inactive membership, cross-team denial, and role escalation. The loopback IdP sets Secure cookies. The test client emulates browser cookie handling only on the pinned loopback origin. Starlette reports a test-client deprecation warning for HTTPX.
+
+## AO-005
+
+PASS `make registry-test` equivalent pytest invocation. 11 passed in 7.02 s. Verified duplicate YAML keys, custom tags and aliases, unexpected URL, code and ARN fields, catalog rejection, JSON/YAML digest parity, profile grants, cross-team denial, exact mutation replay, revision conflicts, and immutable published versions on real PostgreSQL. Initial fixture used an unbound JSON literal and was corrected.

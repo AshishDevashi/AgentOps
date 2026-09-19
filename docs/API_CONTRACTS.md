@@ -37,5 +37,13 @@ session-bound `csrf_token`. Send it in `X-CSRF-Token` with the configured
 `Origin` on writes. `POST /api/v1/auth/logout` revokes the session and
 clears its cookie.
 
+### Agent publication
+
+Submit the manifest directly as JSON or YAML to the versions route. It must
+fit within 64 KiB. The service resolves the profile and policy in the agent's
+team, checks each tool grant and installed version, then commits the immutable
+version and current pointer together. The digest uses RFC 8785 JSON regardless
+of input format. List cursors are bound to the selected team.
+
 ## Internal interface
 `POST /internal/turns/{id}/model` runner scoped token, message refs, model request; proxy loads configuration server-side, returns typed response. `POST /internal/turns/{id}/result` runner submits decision with turn nonce; one committed result per turn. `GET /internal/turns/{id}/context` returns bounded redacted task/context. `POST /internal/invocations` worker proposes stable ordinal and args; `POST /internal/invocations/{id}/dispatch` worker requests dispatch; gateway independently loads exact authorized state. `GET /internal/invocations/{id}` worker status; `POST /internal/invocations/{id}/reconcile` admin-mediated via control API (no external repeat). No public route for internal APIs. Publish OpenAPI 3.1 in implementation, generate TS client, validate schema compatibility in CI. Health `/livez` process; `/readyz` dependency readiness; neither exposes secrets.

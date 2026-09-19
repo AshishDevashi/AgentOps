@@ -21,7 +21,7 @@ def postgres_engine(dsn: str, *, pool_size: int = 5, max_overflow: int = 0) -> E
         hide_parameters=True,
         connect_args={
             "connect_timeout": 5,
-            "options": "-c statement_timeout=10000 -c idle_in_transaction_session_timeout=15000",
+            "options": "-c timezone=UTC -c statement_timeout=10000 -c idle_in_transaction_session_timeout=15000",
         },
     )
 

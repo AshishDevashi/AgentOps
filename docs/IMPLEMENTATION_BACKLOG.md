@@ -35,7 +35,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Strict manifest schema, immutable versions, profile grants, publish API.
 - Acceptance: Reject arbitrary URL/code/ARN, duplicate YAML keys; immutable version.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-005).
 
 ## AO-006 — Tool registry and fake adapters
 - Dependencies: 005
