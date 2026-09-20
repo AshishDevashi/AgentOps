@@ -10,15 +10,18 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
-from agentops_api import agents, auth, tools
+from agentops_api import agents, auth, policies, tools
 from agentops_api.oidc import OIDC, Settings
+from agentops_api.opa import Evaluator
 from agentops_api.problems import Problem, problem_response
 from database.connection import postgres_engine
 
 LOG = logging.getLogger("agentops.control")
 
 
-def create_app(*, settings: Settings, engine: Engine) -> FastAPI:
+def create_app(
+    *, settings: Settings, engine: Engine, opa_endpoint: str | None = None
+) -> FastAPI:
     if engine.url.username != "agentops_control":
         raise ValueError("The Control API requires the dedicated runtime login.")
     app = FastAPI(title="AgentOps Control API", version="1.0.0")
@@ -26,6 +29,8 @@ def create_app(*, settings: Settings, engine: Engine) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(agents.router)
     app.include_router(tools.router)
+    app.include_router(policies.router)
+    app.state.policy_evaluator = Evaluator(opa_endpoint)
 
     @app.middleware("http")
     async def correlate(
@@ -86,4 +91,5 @@ def from_environment() -> FastAPI:
             client_secret=os.environ.get("AGENTOPS_OIDC_CLIENT_SECRET"),
         ),
         engine=postgres_engine(os.environ["AGENTOPS_CONTROL_DSN"]),
+        opa_endpoint=os.environ.get("AGENTOPS_OPA_ORIGIN"),
     )

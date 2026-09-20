@@ -115,9 +115,10 @@ services:
     image: docker.io/openpolicyagent/opa:1.23.0-static@sha256:5eda3af02ff7b2c5f12bbf893a5bdebfde3adb8d6338e7fcf1f37d90b819e88d
     platform: "${DOCKER_DEFAULT_PLATFORM:-}"
     user: "65532:65532"
-    command: ["run", "--server", "--addr=0.0.0.0:8181", "/policies/bootstrap.rego"]
+    command: ["run", "--server", "--addr=0.0.0.0:8181", "/policies/bootstrap.rego", "/policies/policy-v1.rego"]
     volumes:
       - ./policies/rego/bootstrap.rego:/policies/bootstrap.rego:ro
+      - ./policies/rego/policy-v1.rego:/policies/policy-v1.rego:ro
     read_only: true
     healthcheck:
       test:

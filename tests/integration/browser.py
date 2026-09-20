@@ -33,7 +33,11 @@ class Browser:
 
 @contextmanager
 def sign_in_fixture(
-    database: Database, roles: tuple[str, ...], *, team: UUID | None = None
+    database: Database,
+    roles: tuple[str, ...],
+    *,
+    team: UUID | None = None,
+    opa_endpoint: str | None = None,
 ) -> Iterator[Browser]:
     actor, team_id = uuid4(), team or uuid4()
     session = token_urlsafe(32)
@@ -68,7 +72,9 @@ def sign_in_fixture(
             ),
             {"digest": token_digest(session), "actor": actor},
         )
-    app = create_app(settings=settings, engine=database.engines["control"])
+    app = create_app(
+        settings=settings, engine=database.engines["control"], opa_endpoint=opa_endpoint
+    )
     with TestClient(
         app, base_url=settings.origin, cookies={SESSION_COOKIE: session}
     ) as client:

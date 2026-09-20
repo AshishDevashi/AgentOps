@@ -30,6 +30,7 @@ def database() -> Iterator[Database]:
     compose = LocalCompose(
         project=f"agentops-db-{uuid4().hex}", port="0", postgres_access=True
     )
+    compose.argv.extend(["--file", str(ROOT / "infrastructure/local/opa-access.yaml")])
     compose.env["AGENTOPS_POSTGRES_PORT"] = "0"
     engines: dict[str, Engine] = {}
     try:

@@ -49,7 +49,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: DSL validation, Rego, activate epoch, preview.
 - Acceptance: OPA outage/stale/deny override/high-risk tests.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-007).
 
 ## AO-008 — Audit and outbox
 - Dependencies: 003

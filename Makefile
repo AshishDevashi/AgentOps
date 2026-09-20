@@ -50,7 +50,7 @@ api:
 registry-test: check-config
 	$(PY_RUN) pytest tests/security/test_manifest.py tests/integration/test_registry.py
 
-.PHONY: manifest-schema tools-schema tool-test
+.PHONY: manifest-schema tools-schema tool-test policy-test
 manifest-schema:
 	PYTHONPATH=packages/domain-models $(PY_RUN) python -m scripts.generate_manifest_schema
 
@@ -59,6 +59,9 @@ tools-schema:
 
 tool-test: check-config
 	$(PY_RUN) pytest tests/security/test_tools.py tests/integration/test_tool_catalog.py
+
+policy-test: check-config
+	$(PY_RUN) pytest tests/security/test_policy_response.py tests/integration/test_policy_opa.py
 
 identity-test: check-config
 	$(PY_RUN) pytest tests/security/test_oidc.py tests/integration/test_identity.py

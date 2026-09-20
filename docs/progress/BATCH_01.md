@@ -14,3 +14,5 @@ commit. Preserve ADR-001 through ADR-019. Use local Compose and synthetic data.
 - AO-005 implemented and locally verified. publish strict immutable agent versions.
 
 - AO-006 implemented and locally verified. install versioned tool catalog and fake adapters.
+
+- AO-007 implemented and locally verified. evaluate versioned policies through OPA.

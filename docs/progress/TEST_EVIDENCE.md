@@ -24,3 +24,7 @@ PASS `make registry-test` equivalent pytest invocation. 11 passed in 7.02 s. Ver
 ## AO-006
 
 PASS `make tool-test`. 10 passed in 7.06 s. Seven adapter schema-parity cases, malformed input/output and unknown versions, immutable synthetic invocation replay, generated snapshot parity, and real PostgreSQL catalog grants. Renamed a duplicate pytest module basename and reran.
+
+## AO-007
+
+PASS `make compose-config` and policy-test equivalent pytest invocation, 7 passed in 14.84 s. Real OPA checked deny precedence, cross-team input, missing rules, resource metadata, exhausted budget, critical tools, high-risk mandatory approval, and outage. Activation was verified to preserve its epoch when OPA was down. Five wire tests rejected stale epoch, version and evaluator identity, undefined output, and malformed output.
