@@ -10,7 +10,8 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
-from agentops_api import agents, audit, auth, policies, tools
+from agentops_api import agents, audit, auth, executions, policies, tools
+from agentops_api.ingress import BoundedRequests
 from agentops_api.oidc import OIDC, Settings
 from agentops_api.opa import Evaluator
 from agentops_api.problems import Problem, problem_response
@@ -38,6 +39,7 @@ def create_app(
     app.include_router(auth.router)
     app.include_router(agents.router)
     app.include_router(audit.router)
+    app.include_router(executions.router)
     app.state.audit_reader = audit_reader
     app.include_router(tools.router)
     app.include_router(policies.router)
@@ -47,7 +49,9 @@ def create_app(
     async def correlate(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        request.state.request_id = uuid4().hex
+        request.state.request_id = (
+            getattr(request.state, "request_id", None) or uuid4().hex
+        )
         result = await call_next(request)
         result.headers["X-Request-ID"] = request.state.request_id
         result.headers["Cache-Control"] = "no-store"
@@ -89,6 +93,7 @@ def create_app(
             conn.exec_driver_sql("SELECT 1 FROM agentops.web_sessions LIMIT 0")
         return {"status": "ready"}
 
+    app.add_middleware(BoundedRequests)
     return app
 
 

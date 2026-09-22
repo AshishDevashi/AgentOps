@@ -18,3 +18,5 @@ commit. Preserve ADR-001 through ADR-019. Use local Compose and synthetic data.
 - AO-007 implemented and locally verified. evaluate versioned policies through OPA.
 
 - AO-008 implemented and locally verified. persist audit chain and lease outbox delivery.
+
+- AO-009 implemented and locally verified. add bounded execution API and scoped SSE.

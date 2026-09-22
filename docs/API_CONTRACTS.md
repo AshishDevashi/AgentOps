@@ -45,5 +45,18 @@ team, checks each tool grant and installed version, then commits the immutable
 version and current pointer together. The digest uses RFC 8785 JSON regardless
 of input format. List cursors are bound to the selected team.
 
+### Execution submission and streams
+
+Optional limits use the manifest's `maxToolCalls`, `maxModelTurns`,
+`maxTotalTokens`, `maxActiveSeconds`, and `maxElapsedSeconds` names. Each
+provided value must stay within its published ceiling. Admission serializes
+the team and global concurrency checks and caps new submissions per team.
+The API persists redacted task text and emits identifier-only commands.
+Cancellation requires `If-Match`. Queued executions cancel immediately,
+while active executions enter `CANCELLING` for worker reconciliation.
+
+The event stream rechecks the session and membership during each poll.
+Team routes apply a 60-request window per actor and team to accepted operations.
+
 ## Internal interface
 `POST /internal/turns/{id}/model` runner scoped token, message refs, model request; proxy loads configuration server-side, returns typed response. `POST /internal/turns/{id}/result` runner submits decision with turn nonce; one committed result per turn. `GET /internal/turns/{id}/context` returns bounded redacted task/context. `POST /internal/invocations` worker proposes stable ordinal and args; `POST /internal/invocations/{id}/dispatch` worker requests dispatch; gateway independently loads exact authorized state. `GET /internal/invocations/{id}` worker status; `POST /internal/invocations/{id}/reconcile` admin-mediated via control API (no external repeat). No public route for internal APIs. Publish OpenAPI 3.1 in implementation, generate TS client, validate schema compatibility in CI. Health `/livez` process; `/readyz` dependency readiness; neither exposes secrets.

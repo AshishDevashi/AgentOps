@@ -63,7 +63,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Start/list/cancel, budgets, idempotency, events.
 - Acceptance: Duplicate key same result; mismatch 409; SSE scope.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-009).
 
 ## AO-010 — Runner identity and launcher
 - Dependencies: 009

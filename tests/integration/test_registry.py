@@ -12,13 +12,14 @@ from tests.security.test_manifest import EXAMPLE
 pytestmark = pytest.mark.integration
 
 
-def install_publication_fixture(database: Database, browser: Browser) -> None:
+def install_publication_fixture(database: Database, browser: Browser) -> UUID:
     with database.engines["migration"].begin() as conn:
         env = conn.execute(
             text(
                 "INSERT INTO agentops.environments(slug,account_id,region,sandbox) "
-                "VALUES ('registry-fixture','000000000000','eu-west-2',true) RETURNING id"
-            )
+                "VALUES (:slug,'000000000000','eu-west-2',true) RETURNING id"
+            ),
+            {"slug": f"registry-{browser.team}"},
         ).scalar_one()
         conn.execute(
             text(
@@ -61,6 +62,9 @@ def install_publication_fixture(database: Database, browser: Browser) -> None:
                 ),
                 {"tool": tool, "digest": bytes(32)},
             )
+
+    assert isinstance(env, UUID)
+    return env
 
 
 def test_agent_publication_is_scoped_and_immutable(database: Database) -> None:

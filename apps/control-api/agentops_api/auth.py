@@ -92,6 +92,7 @@ def require_team(
     allowed_roles: Collection[str],
     *,
     inaccessible: int = 403,
+    meter: bool = True,
 ) -> None:
     roles = conn.execute(
         text(
@@ -106,6 +107,15 @@ def require_team(
             "team_access_denied",
             "The requested team resource is unavailable.",
         )
+
+    if (
+        meter
+        and conn.execute(
+            text("SELECT agentops.consume_request_quota(:team)"), {"team": team_id}
+        ).scalar_one()
+        is not True
+    ):
+        raise Problem(429, "request_quota", "Team request quota is reached.")
 
 
 class UserView(BaseModel):

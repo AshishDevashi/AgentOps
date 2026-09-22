@@ -32,3 +32,7 @@ PASS `make compose-config` and policy-test equivalent pytest invocation, 7 passe
 ## AO-008
 
 PASS `make events-test`. Seven tests passed in 7.05 s on real PostgreSQL. Verified mutation rollback removes the audit and outbox records, audit chain tamper detection and role isolation, read API team scope, and duplicate delivery plus stale-lease rejection. An initial broader run also passed the registry and OPA regressions, with its audit read failing until the test fixture was wired to the dedicated audit reader.
+
+## AO-009
+
+PASS `make execution-test`. Three tests passed in 7.18 s against PostgreSQL. Verified exact duplicate responses, 409 on changed requests, downsized-only budgets, redaction, concurrency and request quota, pagination, cancellation rights, SSE scope and resume, and identifier-only durable outbox commands.
