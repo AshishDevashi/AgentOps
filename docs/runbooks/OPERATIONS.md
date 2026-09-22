@@ -75,6 +75,11 @@ local client, use `https://127.0.0.1:8090` as the origin and configure
 `AGENTOPS_TLS_CERT` and `AGENTOPS_TLS_KEY` for `make api`. Run
 `make identity-test` for the disposable Keycloak and PostgreSQL integration.
 
+Configure `AGENTOPS_AUDIT_READER_DSN` using the dedicated audit-reader login
+to enable authorized audit reads. Mutations append audit records using the
+same transaction as business state. Run `make events-test` to rehearse
+rollback, duplicate delivery, and tamper detection in a disposable database.
+
 ## Staging deploy
 Confirm account/region, quota, model access, budget and sandbox tags. Bootstrap remote state; run fmt/validate/plan, review IAM/network/cost, manual apply via approved environment; run migrations then smoke tests. Deploy digest, verify readiness, audit and traces. Roll back app to prior compatible digest; DB restore or forward fix, never blindly downgrade migrations. Destroy staging after approval and check residual charges.
 ## Incident response

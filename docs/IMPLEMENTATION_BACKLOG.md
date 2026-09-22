@@ -56,7 +56,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Append procedure, sequence/hash, dispatch audit, leases and delivery.
 - Acceptance: Rollback atomic; duplicate event harmless; chain tamper detected.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-008).
 
 ## AO-009 — Execution API
 - Dependencies: 005,008

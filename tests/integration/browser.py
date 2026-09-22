@@ -73,7 +73,10 @@ def sign_in_fixture(
             {"digest": token_digest(session), "actor": actor},
         )
     app = create_app(
-        settings=settings, engine=database.engines["control"], opa_endpoint=opa_endpoint
+        settings=settings,
+        engine=database.engines["control"],
+        opa_endpoint=opa_endpoint,
+        audit_reader=database.engines["audit_reader"],
     )
     with TestClient(
         app, base_url=settings.origin, cookies={SESSION_COOKIE: session}

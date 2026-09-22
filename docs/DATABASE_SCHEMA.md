@@ -39,9 +39,23 @@ granted tables only within an explicit transaction-local team scope.
 
 Version pointers reference a version of the same parent and team. Approval
 requests reference the invocation's exact digest. The audit writer can
-insert within scope and the audit reader can read within active membership.
-Audit chain creation and outbox delivery are implemented in AO-008.
+append within scope through the protected procedure. The audit reader can
+read within active membership.
+
+Revision `0006` serializes append through a locked chain head. It binds each
+row's sequence, previous hash, fields, and UTC timestamp to its SHA-256 hash.
+It preserves existing rows and refuses upgrade if their chain cannot be
+verified. The dedicated audit reader can verify the full chain and receives
+only a boolean result from that check. External signed checkpoints remain
+scheduled for AO-025.
+
+The worker claims bounded batches with skip-locked selection and expiring
+lease tokens. A stale token cannot acknowledge a delivery. Database consumers
+commit their effects and deduplication receipt in the same transaction.
+External consumers use stable operation identifiers and reconcile ambiguous
+results. Terminal delivery failures remain available for inspection.
 
 Run `make db-test` to validate clean upgrade, downgrade and reapply in a
 disposable PostgreSQL project, plus cross-team RLS and foreign-key rejection,
 pool reset, role escalation, and append-only audit privileges.
+`make events-test` also covers rollback, tampering, and duplicate delivery.

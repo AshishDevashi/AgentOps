@@ -31,6 +31,7 @@ from agentops_api.records import (
     revision_header,
 )
 from database.connection import set_scope, transaction
+from database.events import append_audit
 
 router = APIRouter(prefix="/api/v1/agents")
 READ_ROLES = {"viewer", "admin"}
@@ -164,7 +165,11 @@ def list_agents(
 
 @router.post("", status_code=201)
 def create_agent(
-    body: NewAgent, principal: WriteDep, svc: ServicesDep, key: IdempotencyKey
+    request: Request,
+    body: NewAgent,
+    principal: WriteDep,
+    svc: ServicesDep,
+    key: IdempotencyKey,
 ) -> AgentView:
     team = body.team_id
     payload = body.model_dump(mode="json")
@@ -192,6 +197,14 @@ def create_agent(
                 409, "agent_slug_exists", "An agent with this slug already exists."
             )
         result = AgentView.model_validate(dict(row))
+        append_audit(
+            conn,
+            action="agent.create",
+            resource_type="agent",
+            resource_id=result.id,
+            trace_id=request.state.request_id,
+            metadata={"revision": result.revision},
+        )
         pending.save(conn, result.id, result)
         return result
 
@@ -265,6 +278,7 @@ def resolve_publication(
 
 @router.post("/{agent_id}/versions", status_code=201)
 def publish(
+    request: Request,
     agent_id: UUID,
     manifest: ManifestDep,
     principal: WriteDep,
@@ -322,12 +336,21 @@ def publish(
             ),
             {"version": result.id, "agent": agent_id},
         )
+        append_audit(
+            conn,
+            action="agent.publish",
+            resource_type="agent_version",
+            resource_id=result.id,
+            trace_id=request.state.request_id,
+            metadata={"version": result.version},
+        )
         pending.save(conn, result.id, result)
         return result
 
 
 @router.post("/{agent_id}/{action}")
 def set_enabled(
+    request: Request,
     agent_id: UUID,
     action: Literal["enable", "disable"],
     body: Reason,
@@ -367,5 +390,13 @@ def set_enabled(
         if row is None:
             raise Problem(409, "stale_revision", "Agent revision has changed.")
         result = AgentView.model_validate(dict(row))
+        append_audit(
+            conn,
+            action=f"agent.{action}",
+            resource_type="agent",
+            resource_id=result.id,
+            trace_id=request.state.request_id,
+            metadata={"revision": result.revision},
+        )
         pending.save(conn, result.id, result)
         return result

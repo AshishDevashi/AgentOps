@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
-from agentops_api import agents, auth, policies, tools
+from agentops_api import agents, audit, auth, policies, tools
 from agentops_api.oidc import OIDC, Settings
 from agentops_api.opa import Evaluator
 from agentops_api.problems import Problem, problem_response
@@ -20,14 +20,25 @@ LOG = logging.getLogger("agentops.control")
 
 
 def create_app(
-    *, settings: Settings, engine: Engine, opa_endpoint: str | None = None
+    *,
+    settings: Settings,
+    engine: Engine,
+    opa_endpoint: str | None = None,
+    audit_reader: Engine | None = None,
 ) -> FastAPI:
     if engine.url.username != "agentops_control":
         raise ValueError("The Control API requires the dedicated runtime login.")
+    if (
+        audit_reader is not None
+        and audit_reader.url.username != "agentops_audit_reader"
+    ):
+        raise ValueError("The audit reader requires its dedicated login.")
     app = FastAPI(title="AgentOps Control API", version="1.0.0")
     app.state.services = auth.Services(engine, settings, OIDC(settings))
     app.include_router(auth.router)
     app.include_router(agents.router)
+    app.include_router(audit.router)
+    app.state.audit_reader = audit_reader
     app.include_router(tools.router)
     app.include_router(policies.router)
     app.state.policy_evaluator = Evaluator(opa_endpoint)
@@ -82,6 +93,7 @@ def create_app(
 
 
 def from_environment() -> FastAPI:
+    audit_dsn = os.environ.get("AGENTOPS_AUDIT_READER_DSN")
     return create_app(
         settings=Settings(
             issuer=os.environ["AGENTOPS_OIDC_ISSUER"],
@@ -92,4 +104,5 @@ def from_environment() -> FastAPI:
         ),
         engine=postgres_engine(os.environ["AGENTOPS_CONTROL_DSN"]),
         opa_endpoint=os.environ.get("AGENTOPS_OPA_ORIGIN"),
+        audit_reader=postgres_engine(audit_dsn) if audit_dsn else None,
     )

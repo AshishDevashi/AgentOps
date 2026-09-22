@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from database.connection import transaction
+from database.events import append_audit
 from tests.integration.conftest import Database
 
 pytestmark = pytest.mark.integration
@@ -149,20 +150,16 @@ def test_audit_writer_is_append_only(
 ) -> None:
     d = tenant_data
     with transaction(database.engines["audit_writer"], team_id=d.team_a) as conn:
-        conn.execute(
-            text(
-                "INSERT INTO agentops.audit_events(team_id,actor_type,actor_id,action,resource_type,"
-                "resource_id,outcome,trace_id,sequence,previous_hash,event_hash) "
-                "VALUES (:team,'system','fixture','validate','agent',:resource,'ok',:trace,1,:digest,:digest)"
-            ),
-            {
-                "team": d.team_a,
-                "resource": d.agent_a,
-                "trace": "0" * 32,
-                "digest": bytes(32),
-            },
+        append_audit(
+            conn,
+            action="test.validate",
+            resource_type="agent",
+            resource_id=d.agent_a,
+            trace_id="0" * 32,
+            outcome="ok",
         )
     for statement in (
+        "INSERT INTO agentops.audit_events DEFAULT VALUES",
         "UPDATE agentops.audit_events SET outcome='tampered'",
         "DELETE FROM agentops.audit_events",
         "TRUNCATE agentops.audit_events",

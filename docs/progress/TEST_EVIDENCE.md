@@ -28,3 +28,7 @@ PASS `make tool-test`. 10 passed in 7.06 s. Seven adapter schema-parity cases, m
 ## AO-007
 
 PASS `make compose-config` and policy-test equivalent pytest invocation, 7 passed in 14.84 s. Real OPA checked deny precedence, cross-team input, missing rules, resource metadata, exhausted budget, critical tools, high-risk mandatory approval, and outage. Activation was verified to preserve its epoch when OPA was down. Five wire tests rejected stale epoch, version and evaluator identity, undefined output, and malformed output.
+
+## AO-008
+
+PASS `make events-test`. Seven tests passed in 7.05 s on real PostgreSQL. Verified mutation rollback removes the audit and outbox records, audit chain tamper detection and role isolation, read API team scope, and duplicate delivery plus stale-lease rejection. An initial broader run also passed the registry and OPA regressions, with its audit read failing until the test fixture was wired to the dedicated audit reader.

@@ -29,6 +29,7 @@ from agentops_api.records import (
     revision_header,
 )
 from database.connection import set_scope, transaction
+from database.events import append_audit
 
 router = APIRouter(prefix="/api/v1/policies")
 READ_ROLES = {"admin", "auditor"}
@@ -139,7 +140,11 @@ def list_policies(
 
 @router.post("", status_code=201)
 def draft(
-    body: Draft, principal: WriteDep, svc: ServicesDep, key: IdempotencyKey
+    request: Request,
+    body: Draft,
+    principal: WriteDep,
+    svc: ServicesDep,
+    key: IdempotencyKey,
 ) -> PolicyVersion:
     try:
         rules = Rules(rules=body.rules)
@@ -193,12 +198,21 @@ def draft(
             .one()
         )
         result = PolicyVersion.model_validate(dict(record))
+        append_audit(
+            conn,
+            action="policy.draft",
+            resource_type="policy_version",
+            resource_id=result.id,
+            trace_id=request.state.request_id,
+            metadata={"version": result.version},
+        )
         pending.save(conn, result.id, result)
         return result
 
 
 @router.post("/{policy_id}/activate")
 def activate(
+    request: Request,
     policy_id: UUID,
     body: Activation,
     principal: WriteDep,
@@ -278,6 +292,14 @@ def activate(
             {"team": team, "id": policy_id},
         )
         result = PolicyView.model_validate(dict(updated))
+        append_audit(
+            conn,
+            action="policy.activate",
+            resource_type="policy",
+            resource_id=policy_id,
+            trace_id=request.state.request_id,
+            metadata={"epoch": result.epoch},
+        )
         pending.save(conn, policy_id, result)
         return result
 
