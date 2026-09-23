@@ -36,3 +36,7 @@ PASS `make events-test`. Seven tests passed in 7.05 s on real PostgreSQL. Verifi
 ## AO-009
 
 PASS `make execution-test`. Three tests passed in 7.18 s against PostgreSQL. Verified exact duplicate responses, 409 on changed requests, downsized-only budgets, redaction, concurrency and request quota, pagination, cancellation rights, SSE scope and resume, and identifier-only durable outbox commands.
+
+## AO-010
+
+PASS runner-test equivalent pytest invocation. Eight checks passed in 7.55 s, including real PostgreSQL and a fixed subprocess calling the private gateway over loopback. Verified expiry, wrong turn and nonce, concurrent issuance exclusion, capability replay and revocation, no dispatch route, and a minimal environment without Docker or operator credentials. AWS identity binding checks use synthetic verified claims. Live STS and ECS bootstrap validation is NOT RUN and gates staging.

@@ -40,11 +40,11 @@ select = ["E4", "E7", "E9", "F", "I"]
 python_version = "3.12"
 strict = true
 explicit_package_bases = true
-files = ["apps/control-api", "packages/domain-models", "database", "scripts", "tests", "tools"]
-mypy_path = ["apps/control-api", "packages/domain-models"]
+files = ["apps/control-api", "packages/domain-models", "database", "scripts", "tests", "tools", "services/tool-gateway", "services/workflow-worker", "services/agent-runner"]
+mypy_path = ["apps/control-api", "packages/domain-models", "services/tool-gateway", "services/workflow-worker", "services/agent-runner"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = [".", "apps/control-api", "packages/domain-models"]
+pythonpath = [".", "apps/control-api", "packages/domain-models", "services/tool-gateway", "services/workflow-worker", "services/agent-runner"]
 addopts = "--strict-config --strict-markers"
 markers = ["integration: requires a local Docker Engine and Docker Compose"]

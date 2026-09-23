@@ -45,12 +45,12 @@ db-seed-identity:
 	$(PY_RUN) python -m scripts.seed_local_identity
 
 api:
-	$(PY_RUN) uvicorn --app-dir apps/control-api agentops_api.main:from_environment --factory --host 127.0.0.1 --port 8090 --no-access-log --ssl-certfile "$$(printenv AGENTOPS_TLS_CERT)" --ssl-keyfile "$$(printenv AGENTOPS_TLS_KEY)"
+	PYTHONPATH=packages/domain-models $(PY_RUN) uvicorn --app-dir apps/control-api agentops_api.main:from_environment --factory --host 127.0.0.1 --port 8090 --no-access-log --ssl-certfile "$$(printenv AGENTOPS_TLS_CERT)" --ssl-keyfile "$$(printenv AGENTOPS_TLS_KEY)"
 
 registry-test: check-config
 	$(PY_RUN) pytest tests/security/test_manifest.py tests/integration/test_registry.py
 
-.PHONY: manifest-schema tools-schema tool-test policy-test events-test execution-test
+.PHONY: manifest-schema tools-schema tool-test policy-test events-test execution-test runner-test gateway
 manifest-schema:
 	PYTHONPATH=packages/domain-models $(PY_RUN) python -m scripts.generate_manifest_schema
 
@@ -68,6 +68,12 @@ events-test: check-config
 
 execution-test: check-config
 	$(PY_RUN) pytest tests/integration/test_execution_api.py
+
+gateway:
+	PYTHONPATH=packages/domain-models $(PY_RUN) uvicorn --app-dir services/tool-gateway agentops_gateway.api:from_environment --factory --host 127.0.0.1 --port 8091 --no-access-log
+
+runner-test: check-config
+	$(PY_RUN) pytest tests/security/test_bootstrap_binding.py tests/integration/test_runner_identity.py
 
 identity-test: check-config
 	$(PY_RUN) pytest tests/security/test_oidc.py tests/integration/test_identity.py

@@ -1,26 +1,12 @@
 """Bounded request bodies and strict JSON before endpoint decoding."""
 
-import json
-from typing import Any
 from uuid import uuid4
 
+from agentops_domain.wire import strict_json
 from fastapi import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from agentops_api.problems import Problem, problem_response
-
-
-def unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("Duplicate JSON key.")
-        result[key] = value
-    return result
-
-
-def nonfinite(value: str) -> None:
-    raise ValueError("Nonfinite JSON value.")
 
 
 class BoundedRequests:
@@ -52,9 +38,7 @@ class BoundedRequests:
             == "application/json"
         ):
             try:
-                json.loads(
-                    body, object_pairs_hook=unique_pairs, parse_constant=nonfinite
-                )
+                strict_json(body)
             except (ValueError, RecursionError):
                 failure = Problem(422, "invalid_json", "Request JSON is invalid.")
         if failure is not None:

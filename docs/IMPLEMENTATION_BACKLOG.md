@@ -70,7 +70,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Scoped runtime sessions, fake launcher, AWS bootstrap design proof.
 - Acceptance: Expired/replayed token fails; runner cannot dispatch; no Docker socket.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-010).
 
 ## AO-011 — Model providers
 - Dependencies: 010
