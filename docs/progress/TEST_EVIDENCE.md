@@ -40,3 +40,7 @@ PASS `make execution-test`. Three tests passed in 7.18 s against PostgreSQL. Ver
 ## AO-010
 
 PASS runner-test equivalent pytest invocation. Eight checks passed in 7.55 s, including real PostgreSQL and a fixed subprocess calling the private gateway over loopback. Verified expiry, wrong turn and nonce, concurrent issuance exclusion, capability replay and revocation, no dispatch route, and a minimal environment without Docker or operator credentials. AWS identity binding checks use synthetic verified claims. Live STS and ECS bootstrap validation is NOT RUN and gates staging.
+
+## AO-011
+
+PASS `make model-test`. Four tests passed in 7.53 s. OpenAI-compatible and Bedrock synthetic wire responses normalize to the same decision as the fake adapter. Verified parallel-call rejection, timeout, provider origin and region constraints, real PostgreSQL token budget exhaustion, uncertain billing retained, exact reservation charging, and endpoint override refusal. Live provider calls were not run.

@@ -77,7 +77,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Fake, OpenAI-compatible, Bedrock adapter and proxy reservation.
 - Acceptance: Schema parity; bounded token/time; no endpoint override.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-011).
 
 ## AO-012 — Temporal runtime
 - Dependencies: 009,011

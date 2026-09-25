@@ -3,7 +3,8 @@
 import sys
 
 import httpx
-from agentops_domain.runner import Bootstrap, Context, local_gateway_origin
+from agentops_domain.runner import DECISION, Bootstrap, Context, local_gateway_origin
+from agentops_domain.wire import strict_json
 
 
 def run(bootstrap: Bootstrap) -> None:
@@ -20,14 +21,16 @@ def run(bootstrap: Bootstrap) -> None:
         context = Context.model_validate_json(response.content)
         if context.turn_id != bootstrap.turn_id:
             raise ValueError("Runner context is bound to a different turn.")
+        model = client.post(base + "/model", json={})
+        if model.status_code == 422:
+            model = client.post(base + "/model", json={})
+        model.raise_for_status()
+        decision = DECISION.validate_python(strict_json(model.content))
         result = client.post(
             base + "/result",
             json={
                 "nonce": bootstrap.nonce,
-                "decision": {
-                    "kind": "final",
-                    "text": "Synthetic runner completed the turn.",
-                },
+                "decision": decision.model_dump(mode="json"),
             },
         )
         result.raise_for_status()

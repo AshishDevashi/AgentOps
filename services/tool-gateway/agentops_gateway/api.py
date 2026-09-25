@@ -2,7 +2,6 @@
 
 import json
 import os
-from typing import Annotated
 from uuid import UUID
 
 from agentops_domain.execution import redact
@@ -10,11 +9,13 @@ from agentops_domain.manifest import Manifest, StrictModel
 from agentops_domain.runner import Context, Decision, Final
 from agentops_domain.tools import ToolValidationError, validate_call
 from agentops_domain.wire import strict_json
-from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import Field, ValidationError
-from sqlalchemy import Connection, Engine, RowMapping, text
+from sqlalchemy import Engine, text
 
-from database.connection import postgres_engine, set_scope, transaction
+from agentops_gateway.auth import Authorization, authorize, capability, denied
+from agentops_gateway.model import Registry, complete, local_models
+from database.connection import postgres_engine, transaction
 from database.runtime import hash_capability
 
 
@@ -23,38 +24,9 @@ class Result(StrictModel):
     decision: Decision
 
 
-Authorization = Annotated[str | None, Header(max_length=160)]
-
-
-def denied() -> HTTPException:
-    return HTTPException(401, "Runner capability is unavailable.")
-
-
-def capability(authorization: str | None) -> bytes:
-    prefix, _, token = (authorization or "").partition(" ")
-    if prefix != "Bearer" or not 32 <= len(token) <= 128 or not token.isascii():
-        raise denied()
-    return hash_capability(token)
-
-
-def authorize(conn: Connection, turn_id: UUID, hashed: bytes) -> RowMapping:
-    record = (
-        conn.execute(
-            text(
-                "SELECT id,team_id,execution_id,turn,expires_at FROM agentops.runner_session(:id,:hash)"
-            ),
-            {"id": turn_id, "hash": hashed},
-        )
-        .mappings()
-        .one_or_none()
-    )
-    if record is None:
-        raise denied()
-    set_scope(conn, team_id=record["team_id"])
-    return record
-
-
-def create_app(engine: Engine, *, local_fake: bool) -> FastAPI:
+def create_app(
+    engine: Engine, *, local_fake: bool, registry: Registry | None = None
+) -> FastAPI:
     if not local_fake or engine.url.username != "agentops_gateway":
         raise ValueError("Local runner mode requires the dedicated gateway login.")
     app = FastAPI(
@@ -91,6 +63,17 @@ def create_app(engine: Engine, *, local_fake: bool) -> FastAPI:
                 "model": manifest.spec.model,
             }
         )
+
+    models = registry if registry is not None else local_models()
+
+    class ModelRequest(StrictModel):
+        """The proxy derives all input and provider selection from the turn."""
+
+    @app.post("/internal/turns/{turn_id}/model")
+    def model(
+        turn_id: UUID, body: ModelRequest, authorization: Authorization = None
+    ) -> Decision:
+        return complete(engine, models, turn_id, capability(authorization))
 
     @app.post("/internal/turns/{turn_id}/result", status_code=204)
     async def submit_result(

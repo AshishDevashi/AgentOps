@@ -50,7 +50,7 @@ api:
 registry-test: check-config
 	$(PY_RUN) pytest tests/security/test_manifest.py tests/integration/test_registry.py
 
-.PHONY: manifest-schema tools-schema tool-test policy-test events-test execution-test runner-test gateway
+.PHONY: manifest-schema tools-schema tool-test policy-test events-test execution-test runner-test gateway model-test
 manifest-schema:
 	PYTHONPATH=packages/domain-models $(PY_RUN) python -m scripts.generate_manifest_schema
 
@@ -70,10 +70,13 @@ execution-test: check-config
 	$(PY_RUN) pytest tests/integration/test_execution_api.py
 
 gateway:
-	PYTHONPATH=packages/domain-models $(PY_RUN) uvicorn --app-dir services/tool-gateway agentops_gateway.api:from_environment --factory --host 127.0.0.1 --port 8091 --no-access-log
+	PYTHONPATH=packages/domain-models:packages/model-providers $(PY_RUN) uvicorn --app-dir services/tool-gateway agentops_gateway.api:from_environment --factory --host 127.0.0.1 --port 8091 --no-access-log
 
 runner-test: check-config
 	$(PY_RUN) pytest tests/security/test_bootstrap_binding.py tests/integration/test_runner_identity.py
+
+model-test: check-config
+	$(PY_RUN) pytest tests/security/test_model_adapters.py tests/integration/test_model_budget.py tests/integration/test_runner_identity.py
 
 identity-test: check-config
 	$(PY_RUN) pytest tests/security/test_oidc.py tests/integration/test_identity.py

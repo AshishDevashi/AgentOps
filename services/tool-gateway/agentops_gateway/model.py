@@ -1,0 +1,160 @@
+"""Private model proxy with transactional token reservation."""
+
+import json
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from uuid import UUID
+
+from agentops_domain.manifest import Limits, Manifest
+from agentops_domain.runner import Final, ToolCall
+from agentops_domain.tools import CATALOG, ToolValidationError, validate_call
+from agentops_models.adapters import (
+    Fake,
+    InvalidOutput,
+    Prompt,
+    Provider,
+    ProviderUnavailable,
+    Usage,
+)
+from fastapi import HTTPException
+from sqlalchemy import Engine, text
+
+from agentops_gateway.auth import authorize
+from database.connection import transaction
+from database.events import append_audit
+
+Registry = Mapping[tuple[str, str], Provider]
+
+
+def local_models() -> Registry:
+    return {("fake", "demo-v1"): Fake()}
+
+
+def complete(
+    engine: Engine,
+    registry: Registry,
+    turn: UUID,
+    hashed: bytes,
+) -> Final | ToolCall:
+    with transaction(engine) as conn:
+        session = authorize(conn, turn, hashed)
+        run = conn.execute(
+            text("""
+          SELECT e.task_redacted,e.limits,e.trace_id,v.manifest
+          FROM agentops.executions e JOIN agentops.agent_versions v
+           ON v.id=e.agent_version_id AND v.team_id=e.team_id
+          WHERE e.id=:id AND e.team_id=:team
+        """),
+            {"id": session["execution_id"], "team": session["team_id"]},
+        ).one()
+        manifest = Manifest.model_validate(run.manifest)
+        choose = manifest.spec.model
+        selected = registry.get((choose.provider, choose.model))
+        if selected is None:
+            raise HTTPException(503, "Published model is unavailable.")
+        tools = tuple(
+            CATALOG[tool.name]
+            for tool in manifest.spec.tools
+            if tool.name in CATALOG and CATALOG[tool.name].version == tool.version
+        )
+        if len(tools) != len(manifest.spec.tools):
+            raise HTTPException(503, "Published tool schema is unavailable.")
+        denials = conn.execute(
+            text(
+                "SELECT count(*) FROM agentops.turn_results WHERE execution_id=:id "
+                "AND turn<:turn AND safe_result->>'kind'='tool_call'"
+            ),
+            {"id": session["execution_id"], "turn": session["turn"]},
+        ).scalar_one()
+        prompt = Prompt(manifest.spec.instructions, run.task_redacted, tools, denials)
+        body_size = (
+            len(
+                json.dumps(
+                    {
+                        "messages": prompt.messages(),
+                        "tools": [tool.definition() for tool in tools],
+                    },
+                    ensure_ascii=False,
+                ).encode()
+            )
+            + 256
+        )
+        elapsed = (session["expires_at"] - datetime.now(UTC)).total_seconds()
+        budget = Limits.model_validate(run.limits)
+        seconds = min(30.0, elapsed, float(budget.max_active_seconds))
+        if seconds <= 0:
+            raise HTTPException(409, "Turn deadline expired.")
+        reservation = conn.execute(
+            text(
+                "SELECT reservation,maximum_output FROM agentops.reserve_model_usage(:id,:hash,:input,1024)"
+            ),
+            {"id": turn, "hash": hashed, "input": body_size},
+        ).one_or_none()
+        if reservation is None:
+            raise HTTPException(429, "Model attempt or token budget exhausted.")
+        append_audit(
+            conn,
+            action="model.reserve",
+            resource_type="execution",
+            resource_id=session["execution_id"],
+            execution_id=session["execution_id"],
+            trace_id=run.trace_id,
+        )
+
+    status, usage, decision = "unknown", None, None
+    try:
+        remaining = min(
+            seconds, (session["expires_at"] - datetime.now(UTC)).total_seconds()
+        )
+        if remaining <= 0:
+            raise ProviderUnavailable("Turn deadline expired before request.")
+        output = selected.complete(
+            choose.model, prompt, reservation.maximum_output, remaining
+        )
+        usage = output.usage
+        if isinstance(output.decision, ToolCall):
+            if (output.decision.name, output.decision.version) not in {
+                (tool.name, tool.version) for tool in prompt.tools
+            }:
+                raise InvalidOutput(usage)
+            try:
+                validate_call(
+                    output.decision.name,
+                    output.decision.version,
+                    output.decision.arguments,
+                )
+            except ToolValidationError:
+                raise InvalidOutput(usage) from None
+        decision = output.decision
+        status = "succeeded"
+    except InvalidOutput as error:
+        status, usage = "failed", error.usage
+    except ProviderUnavailable:
+        status = "unknown"
+    if usage is not None and (
+        not 0 <= usage.input_tokens <= body_size
+        or not 0 <= usage.output_tokens <= reservation.maximum_output
+    ):
+        status, usage = "unknown", None
+
+    charge: Usage = usage or Usage(body_size, reservation.maximum_output)
+    with transaction(engine, team_id=session["team_id"]) as conn:
+        updated = conn.execute(
+            text(
+                "UPDATE agentops.model_usage SET input_tokens=:input,output_tokens=:output,status=:status,"
+                "revision=revision+1,updated_at=statement_timestamp() WHERE id=:id AND status='reserved' RETURNING id"
+            ),
+            {
+                "input": charge.input_tokens,
+                "output": charge.output_tokens,
+                "status": status,
+                "id": reservation.reservation,
+            },
+        ).scalar_one_or_none()
+        if updated is None:
+            raise HTTPException(503, "Model usage reconciliation failed.")
+    if status == "failed":
+        raise HTTPException(422, "Model response failed validation.")
+    if status != "succeeded" or decision is None:
+        raise HTTPException(503, "Model outcome is unavailable.")
+    return decision

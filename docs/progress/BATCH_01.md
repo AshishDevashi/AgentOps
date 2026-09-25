@@ -22,3 +22,5 @@ commit. Preserve ADR-001 through ADR-019. Use local Compose and synthetic data.
 - AO-009 implemented and locally verified. add bounded execution API and scoped SSE.
 
 - AO-010 implemented and locally verified. scope runner capabilities and launch the fixed local process.
+
+- AO-011 implemented and locally verified. reserve token budgets and validate three provider adapters.
