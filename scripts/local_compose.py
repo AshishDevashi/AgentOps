@@ -151,7 +151,19 @@ def main() -> None:
         parser.error("Local demo reset requires CONFIRM_LOCAL_RESET=1.")
 
     try:
-        stack = LocalCompose(port=os.environ.get("AGENTOPS_KEYCLOAK_PORT", "8080"))
+        development = os.environ.get("AGENTOPS_DEV_ENDPOINTS") == "1"
+        stack = LocalCompose(
+            port=os.environ.get("AGENTOPS_KEYCLOAK_PORT", "8080"),
+            postgres_access=development,
+        )
+        if development:
+            for service in ("opa", "temporal"):
+                stack.argv.extend(
+                    [
+                        "--file",
+                        str(ROOT / f"infrastructure/local/{service}-access.yaml"),
+                    ]
+                )
         if action == "up":
             stack.up()
         else:

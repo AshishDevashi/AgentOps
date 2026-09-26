@@ -75,3 +75,8 @@ volume for this checkout, run `make reset-demo CONFIRM_LOCAL_RESET=1`.
 The smoke suite runs in its own temporary Compose project and cleans up the
 synthetic data it creates. See the [local operations runbook](docs/runbooks/OPERATIONS.md#local-setup)
 for readiness, command behavior, and troubleshooting.
+
+Batch 01 adds the local Control API, private gateway, and Temporal worker.
+Follow the [core platform runbook](docs/runbooks/OPERATIONS.md#run-the-local-core-platform)
+for loopback configuration, migrations, and startup. Verification results
+are recorded in [batch test evidence](docs/progress/TEST_EVIDENCE.md).

@@ -1,0 +1,143 @@
+"""Local Temporal worker and stable outbox delivery."""
+
+import asyncio
+import logging
+import os
+import re
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+
+from agentops_domain.execution import TERMINAL
+from sqlalchemy import Engine, text
+from temporalio.api.workflowservice.v1 import RegisterNamespaceRequest
+from temporalio.client import Client
+from temporalio.common import WorkflowIDReusePolicy
+from temporalio.exceptions import WorkflowAlreadyStartedError
+from temporalio.service import RPCError, RPCStatusCode
+from temporalio.worker import Worker
+
+from agentops_worker.activities import Activities
+from agentops_worker.workflow import ExecutionRef, ExecutionWorkflow, workflow_id
+from database.connection import postgres_engine, transaction
+from database.events import Lease, claim, finish
+
+LOG = logging.getLogger("agentops.worker")
+
+
+class Dispatch:
+    def __init__(self, engine: Engine, client: Client, task_queue: str) -> None:
+        self.engine, self.client, self.task_queue = engine, client, task_queue
+
+    async def send(self, lease: Lease) -> None:
+        if lease.payload != {"execution_id": str(lease.aggregate_id)}:
+            raise ValueError("Unexpected outbox payload.")
+        with transaction(self.engine, team_id=lease.team_id) as conn:
+            state = conn.execute(
+                text(
+                    "SELECT state FROM agentops.executions WHERE id=:id AND team_id=:team"
+                ),
+                {"id": lease.aggregate_id, "team": lease.team_id},
+            ).scalar_one()
+        if state in TERMINAL:
+            return
+        ref = ExecutionRef(str(lease.team_id), str(lease.aggregate_id))
+        name = workflow_id(ref.execution_id)
+        if lease.kind == "execution.start":
+            try:
+                await self.client.start_workflow(
+                    ExecutionWorkflow.run,
+                    ref,
+                    id=name,
+                    task_queue=self.task_queue,
+                    id_reuse_policy=WorkflowIDReusePolicy.REJECT_DUPLICATE,
+                    execution_timeout=timedelta(hours=25),
+                    rpc_timeout=timedelta(seconds=5),
+                )
+            except WorkflowAlreadyStartedError:
+                return
+        elif lease.kind == "execution.cancel":
+            await self.client.get_workflow_handle(name).signal(
+                ExecutionWorkflow.cancel_requested,
+                ref.execution_id,
+                rpc_timeout=timedelta(seconds=5),
+            )
+        else:
+            raise ValueError("Unknown outbox kind.")
+
+    async def tick(self) -> None:
+        for item in await asyncio.to_thread(claim, self.engine, limit=3, seconds=30):
+            success = False
+            try:
+                await self.send(item)
+                success = True
+            except (RPCError, ValueError, TimeoutError):
+                LOG.warning("outbox_delivery_failed event_id=%s", item.id)
+            with transaction(self.engine, team_id=item.team_id) as conn:
+                finish(conn, item, success=success)
+
+    async def run(self) -> None:
+        while True:
+            await self.tick()
+            await asyncio.sleep(1)
+
+
+def build_worker(
+    client: Client,
+    queue: str,
+    activities: Activities,
+    executor: ThreadPoolExecutor,
+) -> Worker:
+    return Worker(
+        client,
+        task_queue=queue,
+        workflows=[ExecutionWorkflow],
+        activities=[
+            activities.prepare,
+            activities.run_turn,
+            activities.deny,
+            activities.finish,
+        ],
+        activity_executor=executor,
+        max_concurrent_activities=5,
+    )
+
+
+async def connect_local(address: str, namespace: str) -> Client:
+    if not re.fullmatch(r"127\.0\.0\.1:[0-9]{1,5}", address) or not re.fullmatch(
+        r"[a-z0-9-]{1,64}", namespace
+    ):
+        raise ValueError(
+            "Local worker requires a loopback Temporal address and namespace slug."
+        )
+    return await Client.connect(address, namespace=namespace)
+
+
+async def main() -> None:
+    namespace = os.environ.get("AGENTOPS_TEMPORAL_NAMESPACE", "agentops-local")
+    queue = os.environ.get("AGENTOPS_TEMPORAL_TASK_QUEUE", "agentops-local")
+    engine = postgres_engine(os.environ["AGENTOPS_WORKER_DSN"])
+    origin = os.environ["AGENTOPS_GATEWAY_ORIGIN"]
+    try:
+        client = await connect_local(os.environ["AGENTOPS_TEMPORAL_ADDRESS"], namespace)
+        request = RegisterNamespaceRequest(namespace=namespace)
+        request.workflow_execution_retention_period.FromTimedelta(timedelta(days=3))
+        try:
+            await client.workflow_service.register_namespace(
+                request, timeout=timedelta(seconds=10)
+            )
+        except RPCError as error:
+            if error.status != RPCStatusCode.ALREADY_EXISTS:
+                raise
+        activities = Activities(engine, origin)
+        dispatch = Dispatch(engine, client, queue)
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            await asyncio.gather(
+                build_worker(client, queue, activities, executor).run(), dispatch.run()
+            )
+    finally:
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    asyncio.run(main())

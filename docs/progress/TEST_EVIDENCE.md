@@ -44,3 +44,32 @@ PASS runner-test equivalent pytest invocation. Eight checks passed in 7.55 s, in
 ## AO-011
 
 PASS `make model-test`. Four tests passed in 7.53 s. OpenAI-compatible and Bedrock synthetic wire responses normalize to the same decision as the fake adapter. Verified parallel-call rejection, timeout, provider origin and region constraints, real PostgreSQL token budget exhaustion, uncertain billing retained, exact reservation charging, and endpoint override refusal. Live provider calls were not run.
+
+## AO-012
+
+- PASS `make workflow-test`. The final named target passed in 35.92 s.
+  The test killed a real local worker after the result transaction committed,
+  restarted a worker, and observed an activity retry with only one model
+  charge. History omitted the task marker. A one-call budget allowed one
+  denial event and zero tool invocations. An active cancel signal produced
+  a cancelled execution without publishing a final result.
+- An initial run could not reach Temporal through its second Docker bridge.
+  Binding the service inside the container and probing its loopback listener
+  resolved the issue. Host exposure remains limited to the opt-in loopback port.
+
+## Batch regression
+
+| Check | Result |
+|---|---|
+| `make bootstrap lint typecheck compose-config` | PASS. Locked bootstrap, Ruff, ESLint, Prettier, actionlint, strict mypy, TypeScript, and Compose configuration passed. |
+| `make test` | PASS. 52 non-Docker tests passed in 0.93 s. |
+| `make integration` | PASS. 26 integration tests passed in 139.11 s on local Docker Desktop ARM64 using PostgreSQL, Keycloak, OPA, and Temporal. |
+| `make db-test identity-test registry-test tool-test policy-test` | PASS. 5, 7, 11, 10, and 7 tests passed respectively. |
+| `make events-test execution-test runner-test model-test workflow-test` | PASS. 7, 3, 8, 4, and 1 tests passed respectively. |
+| `make security` | PASS. Gitleaks found no leaks. Python and pnpm advisory scans reported no known vulnerabilities. |
+| Generated Control API schema | PASS. OpenAPI 3.1.0 with 19 paths and zero private gateway routes. |
+| Native Linux batch run, hosted CI, real providers, and AWS staging | NOT RUN. |
+| Browser E2E and later-ticket gateway dispatch | NOT RUN. Outside this batch. |
+
+Starlette reported a test-client deprecation warning for using HTTPX. The
+integration tests still ran and passed.

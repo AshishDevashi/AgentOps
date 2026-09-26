@@ -34,7 +34,7 @@ from agentops_api.records import (
     revision_header,
 )
 from database.connection import set_scope, transaction
-from database.events import append_audit, enqueue
+from database.events import append_audit, enqueue, record_execution_event
 
 router = APIRouter(prefix="/api/v1/executions")
 READ_ROLES = {"viewer", "operator", "admin"}
@@ -134,14 +134,12 @@ def execution_row(
 
 
 def persist_state_event(conn: Connection, execution: Execution) -> None:
-    payload = json.dumps({"state": execution.state, "revision": execution.revision})
-    conn.execute(
-        text(
-            "INSERT INTO agentops.execution_events(team_id,execution_id,seq,kind,payload_redacted) "
-            "SELECT :team,:execution,coalesce(max(seq),0)+1,'execution.state',CAST(:payload AS jsonb) "
-            "FROM agentops.execution_events WHERE execution_id=:execution"
-        ),
-        {"team": execution.team_id, "execution": execution.id, "payload": payload},
+    record_execution_event(
+        conn,
+        team=execution.team_id,
+        execution=execution.id,
+        kind="execution.state",
+        payload={"state": execution.state, "revision": execution.revision},
     )
 
 

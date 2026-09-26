@@ -49,6 +49,7 @@ services:
     image: docker.io/temporalio/server:1.32.2@sha256:7bf69188a6232fea14869b9cef3d94aa82a1601d99517f7e86c71f22da4e0670
     platform: "${DOCKER_DEFAULT_PLATFORM:-}"
     environment:
+      BIND_ON_IP: "0.0.0.0"
       DB: postgres12
       DBNAME: temporal
       VISIBILITY_DBNAME: temporal_visibility
@@ -65,7 +66,7 @@ services:
         condition: service_completed_successfully
     read_only: true
     healthcheck:
-      test: ["CMD", "nc", "-z", "-w", "2", "temporal", "7233"]
+      test: ["CMD", "nc", "-z", "-w", "2", "127.0.0.1", "7233"]
       interval: 3s
       timeout: 3s
       retries: 30

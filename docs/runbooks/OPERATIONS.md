@@ -80,6 +80,41 @@ to enable authorized audit reads. Mutations append audit records using the
 same transaction as business state. Run `make events-test` to rehearse
 rollback, duplicate delivery, and tamper detection in a disposable database.
 
+### Run the local core platform
+
+Start the Compose stack with the explicit development overlay when running
+the application processes on the host.
+
+```sh
+AGENTOPS_DEV_ENDPOINTS=1 AGENTOPS_POSTGRES_PORT=15432 \
+  AGENTOPS_OPA_PORT=18181 AGENTOPS_TEMPORAL_PORT=17233 make up
+```
+
+The overlay publishes those three ports on IPv4 loopback. The default
+`make up` keeps those services unpublished. Provision the database roles,
+apply migrations, and seed the local realm memberships using the commands
+above. Trusted local database provisioning supplies an enabled synthetic
+environment and team identity profile. Grant only the tool versions needed
+by that profile. Keep real credentials out of the local stack.
+
+Run these targets in separate local terminals with environment-specific
+configuration from the operator's secret store.
+
+| Target | Configuration |
+|---|---|
+| `make api` | Control and audit-reader DSNs, OIDC issuer and client, HTTPS web origin, BFF signing key, and local TLS files. Set `AGENTOPS_OPA_ORIGIN=http://127.0.0.1:18181`. |
+| `make gateway` | `AGENTOPS_GATEWAY_DSN` with the gateway login and `AGENTOPS_GATEWAY_MODE=local-fake`. The private API listens on `127.0.0.1:8091`. |
+| `make worker` | `AGENTOPS_WORKER_DSN`, `AGENTOPS_GATEWAY_ORIGIN=http://127.0.0.1:8091`, and `AGENTOPS_TEMPORAL_ADDRESS=127.0.0.1:17233`. Namespace and task queue default to `agentops-local`. |
+
+Sign in at the API's `/api/v1/auth/login` route. An administrator creates
+and activates a policy, a developer publishes a manifest using the approved
+profile and tools, and an operator submits an execution. The API's
+`/openapi.json` describes the implemented HTTP routes. Tool proposals produce
+denial events until the gateway authorization ticket is implemented.
+
+Run `make workflow-test` to exercise the durable loop, real Temporal worker
+process recovery, tool bounds, and cancellation with disposable services.
+
 ## Staging deploy
 Confirm account/region, quota, model access, budget and sandbox tags. Bootstrap remote state; run fmt/validate/plan, review IAM/network/cost, manual apply via approved environment; run migrations then smoke tests. Deploy digest, verify readiness, audit and traces. Roll back app to prior compatible digest; DB restore or forward fix, never blindly downgrade migrations. Destroy staging after approval and check residual charges.
 ## Incident response

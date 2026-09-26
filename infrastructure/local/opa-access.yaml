@@ -3,7 +3,7 @@ services:
     networks: [backend, opa-client]
     ports:
       - target: 8181
-        published: "0"
+        published: "${AGENTOPS_OPA_PORT:-0}"
         host_ip: 127.0.0.1
         protocol: tcp
 

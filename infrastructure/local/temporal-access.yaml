@@ -1,0 +1,12 @@
+services:
+  temporal:
+    networks: [backend, temporal-client]
+    ports:
+      - target: 7233
+        published: "${AGENTOPS_TEMPORAL_PORT:-0}"
+        host_ip: 127.0.0.1
+        protocol: tcp
+
+networks:
+  temporal-client:
+    driver: bridge

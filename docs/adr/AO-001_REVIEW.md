@@ -61,9 +61,9 @@ The fake-mode example is tracked.
   proposed AWS region, Bedrock model access and quotas, retention, audit
   archive and Object Lock options, and recovery targets with the responsible
   tickets and environment owners.
-- Resolve the Temporal workflow ID wording before AO-012. The system
-  architecture gives `execution:<uuid>`, while the runtime specification says
-  the workflow ID is the execution UUID. No workflow ID is implemented here.
+- AO-012 resolved the workflow ID wording using the system architecture's
+  explicit `execution:<uuid>` format. The runtime specification now uses
+  the same format.
 
 The project owner authorized AO-002, which supplies PostgreSQL, Temporal,
 Keycloak and OPA via Compose. AO-003 owns the first migrations and AO-005 owns the

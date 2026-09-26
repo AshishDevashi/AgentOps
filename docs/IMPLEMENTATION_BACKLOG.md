@@ -84,7 +84,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Workflow, activities, turn loop, signals/timers, crash recovery.
 - Acceptance: Replay after worker kill; bounded tool calls; cancel.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-012).
 
 ## AO-013 — Gateway authorization
 - Dependencies: 007,008,012

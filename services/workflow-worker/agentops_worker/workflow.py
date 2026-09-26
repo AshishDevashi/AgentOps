@@ -1,0 +1,131 @@
+"""Deterministic Temporal workflow. History carries references and status only."""
+
+from dataclasses import dataclass
+from datetime import timedelta
+
+from temporalio import workflow
+from temporalio.common import RetryPolicy
+from temporalio.exceptions import ActivityError
+
+
+@dataclass(frozen=True)
+class ExecutionRef:
+    team_id: str
+    execution_id: str
+
+
+@dataclass(frozen=True)
+class Bounds:
+    state: str
+    turns: int
+    tools: int
+    remaining: float
+
+
+@dataclass(frozen=True)
+class Turn:
+    ref: ExecutionRef
+    ordinal: int
+    seconds: float
+
+
+@dataclass(frozen=True)
+class Finish:
+    ref: ExecutionRef
+    state: str
+    reason: str
+
+
+DB_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=1),
+    maximum_interval=timedelta(seconds=10),
+    maximum_attempts=3,
+)
+TURN_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=1),
+    maximum_interval=timedelta(seconds=4),
+    maximum_attempts=2,
+)
+
+
+def workflow_id(execution_id: str) -> str:
+    return f"execution:{execution_id}"
+
+
+@workflow.defn
+class ExecutionWorkflow:
+    def __init__(self) -> None:
+        self.stop = False
+
+    @workflow.signal
+    def cancel_requested(self, execution_id: str) -> None:
+        if workflow.info().workflow_id == workflow_id(execution_id):
+            self.stop = True
+
+    @workflow.run
+    async def run(self, ref: ExecutionRef) -> str:
+        bounds: Bounds = await workflow.execute_activity(
+            "prepare_execution",
+            ref,
+            result_type=Bounds,
+            start_to_close_timeout=timedelta(seconds=10),
+            retry_policy=DB_RETRY,
+        )
+        if bounds.state != "RUNNING":
+            return bounds.state
+
+        deadline = workflow.now() + timedelta(seconds=bounds.remaining)
+        tools = 0
+        state, reason = "FAILED", "model_turn_limit"
+        for ordinal in range(1, bounds.turns + 1):
+            remaining = (deadline - workflow.now()).total_seconds()
+            if self.stop:
+                state, reason = "CANCELLED", "cancel_signal"
+                break
+            if remaining <= 0:
+                state, reason = "TIMED_OUT", "execution_deadline"
+                break
+            try:
+                outcome = await workflow.execute_activity(
+                    "execute_turn",
+                    Turn(ref, ordinal, min(remaining, 25)),
+                    result_type=str,
+                    start_to_close_timeout=timedelta(seconds=min(remaining, 30)),
+                    schedule_to_close_timeout=timedelta(seconds=remaining),
+                    heartbeat_timeout=timedelta(seconds=min(remaining, 3)),
+                    retry_policy=TURN_RETRY,
+                )
+            except ActivityError:
+                state, reason = (
+                    ("TIMED_OUT", "execution_deadline")
+                    if workflow.now() >= deadline
+                    else ("FAILED", "runner_failed")
+                )
+                break
+            if self.stop:
+                state, reason = "CANCELLED", "cancel_signal"
+                break
+            if outcome == "final":
+                state, reason = "SUCCEEDED", "final_result"
+                break
+            if outcome != "tool_call":
+                state, reason = "FAILED", "runtime_unavailable"
+                break
+            await workflow.execute_activity(
+                "deny_tool_proposal",
+                Turn(ref, ordinal, 0),
+                start_to_close_timeout=timedelta(seconds=10),
+                retry_policy=DB_RETRY,
+            )
+            tools += 1
+            if tools >= bounds.tools:
+                state, reason = "FAILED", "tool_budget_exhausted"
+                break
+        finished: str = await workflow.execute_activity(
+            "finish_execution",
+            Finish(ref, state, reason),
+            result_type=str,
+            start_to_close_timeout=timedelta(seconds=10),
+            retry_policy=DB_RETRY,
+        )
+        return finished

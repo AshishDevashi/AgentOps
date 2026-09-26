@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from secrets import token_urlsafe
 from uuid import uuid4
@@ -25,8 +26,8 @@ class Database:
     round_trip: bool
 
 
-@pytest.fixture(scope="session")
-def database() -> Iterator[Database]:
+@contextmanager
+def database_project() -> Iterator[Database]:
     compose = LocalCompose(
         project=f"agentops-db-{uuid4().hex}", port="0", postgres_access=True
     )
@@ -103,3 +104,9 @@ def database() -> Iterator[Database]:
         for engine in engines.values():
             engine.dispose()
         compose.run("down", "--volumes")
+
+
+@pytest.fixture(scope="session")
+def database() -> Iterator[Database]:
+    with database_project() as project:
+        yield project

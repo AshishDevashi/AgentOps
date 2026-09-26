@@ -1,0 +1,291 @@
+"""Database-backed activities with idempotent runner result recovery."""
+
+import asyncio
+import json
+from collections.abc import Callable
+from datetime import UTC, datetime
+from uuid import UUID
+
+from agentops_domain.execution import TERMINAL, redact
+from agentops_domain.manifest import Limits
+from sqlalchemy import Connection, Engine, RowMapping, text
+from temporalio import activity
+from temporalio.exceptions import ApplicationError
+
+from agentops_worker.launcher import launch_local
+from agentops_worker.workflow import Bounds, ExecutionRef, Finish, Turn
+from database.connection import transaction
+from database.events import append_audit, record_execution_event
+from database.runtime import Capability, issue, revoke
+
+Launcher = Callable[[str, Capability, float], None]
+
+
+def default_launcher(origin: str, capability: Capability, seconds: float) -> None:
+    launch_local(origin, capability, timeout=seconds)
+
+
+def ids(ref: ExecutionRef) -> tuple[UUID, UUID]:
+    return UUID(ref.team_id), UUID(ref.execution_id)
+
+
+def read_run(conn: Connection, team: UUID, execution: UUID) -> RowMapping:
+    return (
+        conn.execute(
+            text("""
+      SELECT e.id,e.team_id,e.state,e.limits,e.trace_id,e.deadline_at,e.started_at,
+        a.enabled AND p.enabled AND env.enabled AND e.policy_epoch=policy.epoch
+        AND e.policy_version_id=policy.active_version_id AND EXISTS (
+          SELECT FROM agentops.memberships m JOIN agentops.users u ON u.id=m.user_id
+          WHERE m.team_id=e.team_id AND m.user_id=e.requester_id
+            AND m.role='operator' AND m.active AND u.active
+        ) AS eligible
+      FROM agentops.executions e
+      JOIN agentops.agent_versions v ON v.id=e.agent_version_id AND v.team_id=e.team_id
+      JOIN agentops.agents a ON a.id=v.agent_id AND a.team_id=e.team_id
+      JOIN agentops.identity_profiles p ON p.id=e.identity_profile_id AND p.team_id=e.team_id
+      JOIN agentops.environments env ON env.id=e.environment_id
+      JOIN agentops.policies policy ON policy.id=v.policy_id AND policy.team_id=e.team_id
+      WHERE e.id=:execution AND e.team_id=:team FOR UPDATE OF e
+    """),
+            {"execution": execution, "team": team},
+        )
+        .mappings()
+        .one()
+    )
+
+
+def transition(
+    conn: Connection,
+    run: RowMapping,
+    state: str,
+    reason: str,
+    result: str | None = None,
+) -> str:
+    if run["state"] in TERMINAL:
+        current: str = run["state"]
+        return current
+    if run["state"] == "CANCELLING":
+        state, result = "CANCELLED", None
+    revision = conn.execute(
+        text("""
+      UPDATE agentops.executions SET state=CAST(:state AS agentops.execution_state),
+        revision=revision+1,updated_at=statement_timestamp(),
+        started_at=CASE WHEN :state='RUNNING' THEN coalesce(started_at,statement_timestamp()) ELSE started_at END,
+        result_redacted=:result WHERE id=:id AND team_id=:team RETURNING revision
+    """),
+        {"id": run["id"], "team": run["team_id"], "state": state, "result": result},
+    ).scalar_one()
+    if state in TERMINAL:
+        conn.execute(
+            text(
+                "UPDATE agentops.runtime_sessions SET revoked_at=statement_timestamp() "
+                "WHERE execution_id=:id AND revoked_at IS NULL"
+            ),
+            {"id": run["id"]},
+        )
+    record_execution_event(
+        conn,
+        team=run["team_id"],
+        execution=run["id"],
+        kind="execution.state",
+        payload={"state": state, "revision": revision, "reason_code": reason},
+    )
+    append_audit(
+        conn,
+        action="execution.transition",
+        resource_type="execution",
+        resource_id=run["id"],
+        execution_id=run["id"],
+        trace_id=run["trace_id"],
+        metadata={
+            "previous_state": str(run["state"]),
+            "new_state": state,
+            "reason_codes": [reason],
+        },
+    )
+    return state
+
+
+def remaining(run: RowMapping, budget: Limits) -> float:
+    now = datetime.now(UTC)
+    deadline: datetime = run["deadline_at"]
+    started: datetime | None = run["started_at"]
+    elapsed = (deadline - now).total_seconds()
+    active = (now - started).total_seconds() if started else 0
+    return min(elapsed, budget.max_active_seconds - active)
+
+
+def result_kind(conn: Connection, execution: UUID, ordinal: int) -> str | None:
+    value = conn.execute(
+        text(
+            "SELECT safe_result->>'kind' FROM agentops.turn_results WHERE execution_id=:id AND turn=:turn"
+        ),
+        {"id": execution, "turn": ordinal},
+    ).scalar_one_or_none()
+    return value if isinstance(value, str) else None
+
+
+class Activities:
+    def __init__(
+        self, engine: Engine, origin: str, launch: Launcher = default_launcher
+    ) -> None:
+        if engine.url.username != "agentops_worker":
+            raise ValueError("Temporal activities require the worker login.")
+        self.engine, self.origin, self.launch = engine, origin, launch
+
+    @activity.defn(name="prepare_execution")
+    def prepare(self, ref: ExecutionRef) -> Bounds:
+        team, execution = ids(ref)
+        with transaction(self.engine, team_id=team) as conn:
+            run = read_run(conn, team, execution)
+            budget = Limits.model_validate(run["limits"])
+            state: str = run["state"]
+            if state in TERMINAL:
+                return Bounds(state, 0, 0, 0)
+            if state == "CANCELLING":
+                return Bounds(
+                    transition(conn, run, "CANCELLED", "cancel_signal"), 0, 0, 0
+                )
+            window = remaining(run, budget)
+            if window <= 0:
+                return Bounds(
+                    transition(conn, run, "TIMED_OUT", "execution_deadline"), 0, 0, 0
+                )
+            if not run["eligible"] or state not in {"QUEUED", "RUNNING"}:
+                return Bounds(
+                    transition(conn, run, "FAILED", "execution_configuration_stale"),
+                    0,
+                    0,
+                    0,
+                )
+            if state == "QUEUED":
+                transition(conn, run, "RUNNING", "worker_started")
+            return Bounds(
+                "RUNNING", budget.max_model_turns, budget.max_tool_calls, window
+            )
+
+    def _run_turn(self, turn: Turn) -> str:
+        team, execution = ids(turn.ref)
+        with transaction(self.engine, team_id=team) as conn:
+            run = read_run(conn, team, execution)
+            if run["state"] != "RUNNING" or not run["eligible"]:
+                return "unavailable"
+            prior = result_kind(conn, execution, turn.ordinal)
+            if prior:
+                return prior
+            limit = Limits.model_validate(run["limits"])
+            seconds = min(remaining(run, limit), turn.seconds)
+            if seconds <= 0 or turn.ordinal > limit.max_model_turns:
+                return "unavailable"
+            conn.execute(
+                text(
+                    "UPDATE agentops.runtime_sessions SET revoked_at=statement_timestamp() "
+                    "WHERE execution_id=:id AND revoked_at IS NULL"
+                ),
+                {"id": execution},
+            )
+        token = issue(
+            self.engine,
+            team,
+            execution,
+            turn.ordinal,
+            lifetime=min(30, int(seconds) + 2),
+        )
+        try:
+            self.launch(self.origin, token, seconds)
+        except (ValueError, TimeoutError, RuntimeError):
+            revoke(self.engine, team, token.id)
+            raise ApplicationError("runner_failed", type="runner_failed") from None
+        with transaction(self.engine, team_id=team) as conn:
+            outcome = result_kind(conn, execution, turn.ordinal)
+        if not outcome:
+            raise ApplicationError(
+                "runner_result_missing", type="runner_result_missing"
+            )
+        return outcome
+
+    @activity.defn(name="execute_turn")
+    async def run_turn(self, turn: Turn) -> str:
+        task = asyncio.create_task(asyncio.to_thread(self._run_turn, turn))
+        while not task.done():
+            await asyncio.wait({task}, timeout=1)
+            if not task.done():
+                activity.heartbeat("turn")
+        return await task
+
+    @activity.defn(name="deny_tool_proposal")
+    def deny(self, turn: Turn) -> None:
+        team, execution = ids(turn.ref)
+        with transaction(self.engine, team_id=team) as conn:
+            run = read_run(conn, team, execution)
+            if run["state"] != "RUNNING":
+                return
+            payload = {
+                "decision": "deny",
+                "reason_code": "dispatch_unavailable",
+                "turn": turn.ordinal,
+            }
+            marked = conn.execute(
+                text(
+                    "INSERT INTO agentops.execution_steps(team_id,execution_id,ordinal,kind,state,redacted_payload) "
+                    "VALUES (:team,:id,:turn,'tool.decision','DENIED',CAST(:payload AS jsonb)) "
+                    "ON CONFLICT (execution_id,ordinal) DO NOTHING RETURNING id"
+                ),
+                {
+                    "team": team,
+                    "id": execution,
+                    "turn": turn.ordinal,
+                    "payload": json.dumps(payload),
+                },
+            ).scalar_one_or_none()
+            if marked:
+                record_execution_event(
+                    conn,
+                    team=team,
+                    execution=execution,
+                    kind="tool.decision",
+                    payload=payload,
+                )
+                append_audit(
+                    conn,
+                    action="tool.deny",
+                    resource_type="execution",
+                    resource_id=execution,
+                    execution_id=execution,
+                    trace_id=run["trace_id"],
+                    outcome="denied",
+                    metadata={"reason_codes": ["dispatch_unavailable"]},
+                )
+
+    @activity.defn(name="finish_execution")
+    def finish(self, outcome: Finish) -> str:
+        if outcome.state not in TERMINAL:
+            raise ApplicationError("invalid_terminal_state", non_retryable=True)
+        team, execution = ids(outcome.ref)
+        with transaction(self.engine, team_id=team) as conn:
+            run = read_run(conn, team, execution)
+            if run["state"] in TERMINAL:
+                current: str = run["state"]
+                return current
+            state, reason, result = outcome.state, outcome.reason, None
+            if state == "SUCCEEDED":
+                if remaining(run, Limits.model_validate(run["limits"])) <= 0:
+                    state, reason = "TIMED_OUT", "execution_deadline"
+                elif not run["eligible"]:
+                    state, reason = "FAILED", "execution_configuration_stale"
+                else:
+                    final = conn.execute(
+                        text(
+                            "SELECT safe_result->>'text' FROM agentops.turn_results "
+                            "WHERE execution_id=:id AND safe_result->>'kind'='final' ORDER BY turn DESC LIMIT 1"
+                        ),
+                        {"id": execution},
+                    ).scalar_one_or_none()
+                    if not isinstance(final, str):
+                        state, reason = "FAILED", "result_missing"
+                    else:
+                        result = redact(final)
+            if run["state"] != "CANCELLING" and state == "CANCELLED":
+                state, reason = "FAILED", "cancel_signal_without_state"
+            return transition(conn, run, state, reason, result)

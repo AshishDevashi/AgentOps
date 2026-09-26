@@ -142,3 +142,27 @@ def deliver_transactionally(
         if not finish(conn, item, success=True):
             raise RuntimeError("Outbox lease expired during database delivery.")
         return inserted is not None
+
+
+def record_execution_event(
+    conn: Connection,
+    *,
+    team: UUID,
+    execution: UUID,
+    kind: str,
+    payload: JSON,
+) -> None:
+    """Append while the caller holds the execution row lock."""
+    conn.execute(
+        text(
+            "INSERT INTO agentops.execution_events(team_id,execution_id,seq,kind,payload_redacted) "
+            "SELECT :team,:execution,coalesce(max(seq),0)+1,:kind,CAST(:payload AS jsonb) "
+            "FROM agentops.execution_events WHERE execution_id=:execution"
+        ),
+        {
+            "team": team,
+            "execution": execution,
+            "kind": kind,
+            "payload": json.dumps(payload, allow_nan=False),
+        },
+    )

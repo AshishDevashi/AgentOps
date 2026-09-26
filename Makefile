@@ -45,12 +45,12 @@ db-seed-identity:
 	$(PY_RUN) python -m scripts.seed_local_identity
 
 api:
-	PYTHONPATH=packages/domain-models $(PY_RUN) uvicorn --app-dir apps/control-api agentops_api.main:from_environment --factory --host 127.0.0.1 --port 8090 --no-access-log --ssl-certfile "$$(printenv AGENTOPS_TLS_CERT)" --ssl-keyfile "$$(printenv AGENTOPS_TLS_KEY)"
+	PYTHONPATH=.:packages/domain-models $(PY_RUN) uvicorn --app-dir apps/control-api agentops_api.main:from_environment --factory --host 127.0.0.1 --port 8090 --no-access-log --ssl-certfile "$$(printenv AGENTOPS_TLS_CERT)" --ssl-keyfile "$$(printenv AGENTOPS_TLS_KEY)"
 
 registry-test: check-config
 	$(PY_RUN) pytest tests/security/test_manifest.py tests/integration/test_registry.py
 
-.PHONY: manifest-schema tools-schema tool-test policy-test events-test execution-test runner-test gateway model-test
+.PHONY: manifest-schema tools-schema tool-test policy-test events-test execution-test runner-test gateway model-test worker workflow-test
 manifest-schema:
 	PYTHONPATH=packages/domain-models $(PY_RUN) python -m scripts.generate_manifest_schema
 
@@ -70,13 +70,19 @@ execution-test: check-config
 	$(PY_RUN) pytest tests/integration/test_execution_api.py
 
 gateway:
-	PYTHONPATH=packages/domain-models:packages/model-providers $(PY_RUN) uvicorn --app-dir services/tool-gateway agentops_gateway.api:from_environment --factory --host 127.0.0.1 --port 8091 --no-access-log
+	PYTHONPATH=.:packages/domain-models:packages/model-providers $(PY_RUN) uvicorn --app-dir services/tool-gateway agentops_gateway.api:from_environment --factory --host 127.0.0.1 --port 8091 --no-access-log
 
 runner-test: check-config
 	$(PY_RUN) pytest tests/security/test_bootstrap_binding.py tests/integration/test_runner_identity.py
 
 model-test: check-config
 	$(PY_RUN) pytest tests/security/test_model_adapters.py tests/integration/test_model_budget.py tests/integration/test_runner_identity.py
+
+worker:
+	PYTHONPATH=packages/domain-models:services/workflow-worker $(PY_RUN) python -m agentops_worker.service
+
+workflow-test: check-config
+	$(PY_RUN) pytest tests/integration/test_temporal_workflow.py
 
 identity-test: check-config
 	$(PY_RUN) pytest tests/security/test_oidc.py tests/integration/test_identity.py
