@@ -103,14 +103,20 @@ configuration from the operator's secret store.
 | Target | Configuration |
 |---|---|
 | `make api` | Control and audit-reader DSNs, OIDC issuer and client, HTTPS web origin, BFF signing key, and local TLS files. Set `AGENTOPS_OPA_ORIGIN=http://127.0.0.1:18181`. |
-| `make gateway` | `AGENTOPS_GATEWAY_DSN` with the gateway login and `AGENTOPS_GATEWAY_MODE=local-fake`. The private API listens on `127.0.0.1:8091`. |
-| `make worker` | `AGENTOPS_WORKER_DSN`, `AGENTOPS_GATEWAY_ORIGIN=http://127.0.0.1:8091`, and `AGENTOPS_TEMPORAL_ADDRESS=127.0.0.1:17233`. Namespace and task queue default to `agentops-local`. |
+| `make gateway` | `AGENTOPS_GATEWAY_DSN` with the gateway login, `AGENTOPS_GATEWAY_MODE=local-fake`, `AGENTOPS_OPA_ORIGIN=http://127.0.0.1:18181`, and the deployment keys below. The private API listens on `127.0.0.1:8091`. |
+| `make worker` | `AGENTOPS_WORKER_DSN`, `AGENTOPS_GATEWAY_ORIGIN=http://127.0.0.1:8091`, `AGENTOPS_TEMPORAL_ADDRESS=127.0.0.1:17233`, and the worker proof key. Namespace and task queue default to `agentops-local`. |
+
+Supply independently generated 32-byte hex values for
+`AGENTOPS_WORKER_PROOF_KEY` and `AGENTOPS_TOOL_ARGUMENT_KEY`. The worker and
+gateway share the former. Supply the latter to the gateway only and retain
+it while its encrypted invocation records are needed. Keep both outside
+source control.
 
 Sign in at the API's `/api/v1/auth/login` route. An administrator creates
 and activates a policy, a developer publishes a manifest using the approved
 profile and tools, and an operator submits an execution. The API's
-`/openapi.json` describes the implemented HTTP routes. Tool proposals produce
-denial events until the gateway authorization ticket is implemented.
+`/openapi.json` describes the implemented HTTP routes. Gateway tool proposals
+produce authorization decisions. Dispatch depends on AO-014 and AO-015.
 
 Run `make workflow-test` to exercise the durable loop, real Temporal worker
 process recovery, tool bounds, and cancellation with disposable services.

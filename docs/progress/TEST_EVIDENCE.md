@@ -73,3 +73,19 @@ PASS `make model-test`. Four tests passed in 7.53 s. OpenAI-compatible and Bedro
 
 Starlette reported a test-client deprecation warning for using HTTPX. The
 integration tests still ran and passed.
+
+# Batch 02 test evidence
+
+- Batch 01 predecessor rerun: PASS `make integration`. 26 tests passed in
+  124.99 s on Docker Desktop ARM64.
+
+## AO-013
+
+PASS `make gateway-test`. Two tests passed in 11.20 s. The integration test
+used real PostgreSQL and OPA. It verified a valid regional proposal, denial
+of a region mismatch and an ungranted tool, worker proof audience separation,
+cross-team rejection, schema rejection, exactly three audit records across
+replays, and database immutability. No tool adapter was called.
+
+PASS `make db-test` (5 tests in 6.74 s), `make workflow-test` (1 test in
+32.75 s), and `make lint typecheck test` (53 non-Docker tests).

@@ -111,12 +111,28 @@ class ExecutionWorkflow:
             if outcome != "tool_call":
                 state, reason = "FAILED", "runtime_unavailable"
                 break
-            await workflow.execute_activity(
-                "deny_tool_proposal",
-                Turn(ref, ordinal, 0),
-                start_to_close_timeout=timedelta(seconds=10),
-                retry_policy=DB_RETRY,
-            )
+            if workflow.patched("invocation-authorization-v1"):
+                try:
+                    authorization = await workflow.execute_activity(
+                        "authorize_tool_proposal",
+                        Turn(ref, ordinal, 0),
+                        result_type=str,
+                        start_to_close_timeout=timedelta(seconds=10),
+                        retry_policy=DB_RETRY,
+                    )
+                except ActivityError:
+                    state, reason = "FAILED", "gateway_authorization_unavailable"
+                    break
+                if authorization != "DENIED":
+                    state, reason = "FAILED", "gateway_dispatch_unavailable"
+                    break
+            else:
+                await workflow.execute_activity(
+                    "deny_tool_proposal",
+                    Turn(ref, ordinal, 0),
+                    start_to_close_timeout=timedelta(seconds=10),
+                    retry_policy=DB_RETRY,
+                )
             tools += 1
             if tools >= bounds.tools:
                 state, reason = "FAILED", "tool_budget_exhausted"

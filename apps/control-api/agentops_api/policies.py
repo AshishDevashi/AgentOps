@@ -5,6 +5,7 @@ from typing import Annotated, cast
 from uuid import UUID
 
 from agentops_domain.manifest import Slug, StrictModel, ToolRef
+from agentops_domain.opa import Evaluator, PolicyUnavailable
 from agentops_domain.policy import (
     Decision,
     PreviewInput,
@@ -19,7 +20,6 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import Connection, RowMapping, text
 
 from agentops_api.auth import PrincipalDep, ServicesDep, WriteDep, require_team
-from agentops_api.opa import Evaluator, PolicyUnavailable
 from agentops_api.problems import Problem
 from agentops_api.records import (
     Cursor,

@@ -59,4 +59,10 @@ The event stream rechecks the session and membership during each poll.
 Team routes apply a 60-request window per actor and team to accepted operations.
 
 ## Internal interface
+
+AO-013 implements proposal authorization at
+`POST /internal/invocations/{team}/{execution}/{ordinal}`. The request has
+an empty body and a method- and path-bound worker proof. The gateway loads
+the proposal arguments separately from the worker. The response carries the
+journal state. Unknown or inaccessible proposals return 404.
 `POST /internal/turns/{id}/model` runner scoped token, message refs, model request; proxy loads configuration server-side, returns typed response. `POST /internal/turns/{id}/result` runner submits decision with turn nonce; one committed result per turn. `GET /internal/turns/{id}/context` returns bounded redacted task/context. `POST /internal/invocations` worker proposes stable ordinal and args; `POST /internal/invocations/{id}/dispatch` worker requests dispatch; gateway independently loads exact authorized state. `GET /internal/invocations/{id}` worker status; `POST /internal/invocations/{id}/reconcile` admin-mediated via control API (no external repeat). No public route for internal APIs. Publish OpenAPI 3.1 in implementation, generate TS client, validate schema compatibility in CI. Health `/livez` process; `/readyz` dependency readiness; neither exposes secrets.

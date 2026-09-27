@@ -6,6 +6,7 @@ license = "Apache-2.0"
 dependencies = [
     "alembic==1.20.1",
     "boto3==1.44.17",
+    "cryptography==50.0.2",
     "fastapi==0.165.0",
     "httpx==0.29.0",
     "jsonschema==4.26.0",

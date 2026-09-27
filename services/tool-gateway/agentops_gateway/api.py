@@ -6,14 +6,22 @@ from uuid import UUID
 
 from agentops_domain.execution import redact
 from agentops_domain.manifest import Manifest, StrictModel
+from agentops_domain.opa import Evaluator
 from agentops_domain.runner import Context, Decision, Final
 from agentops_domain.tools import ToolValidationError, validate_call
 from agentops_domain.wire import strict_json
+from agentops_domain.workload import deployment_key, valid_request
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import Field, ValidationError
 from sqlalchemy import Engine, text
 
 from agentops_gateway.auth import Authorization, authorize, capability, denied
+from agentops_gateway.invocations import (
+    InvocationSettings,
+    Proposal,
+    journal,
+    safe_arguments,
+)
 from agentops_gateway.model import Registry, complete, local_models
 from database.connection import postgres_engine, transaction
 from database.runtime import hash_capability
@@ -25,7 +33,11 @@ class Result(StrictModel):
 
 
 def create_app(
-    engine: Engine, *, local_fake: bool, registry: Registry | None = None
+    engine: Engine,
+    *,
+    local_fake: bool,
+    registry: Registry | None = None,
+    invocations: InvocationSettings | None = None,
 ) -> FastAPI:
     if not local_fake or engine.url.username != "agentops_gateway":
         raise ValueError("Local runner mode requires the dedicated gateway login.")
@@ -39,6 +51,20 @@ def create_app(
     @app.get("/livez")
     def live() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.post("/internal/invocations/{team}/{execution}/{ordinal}")
+    def propose(
+        team: UUID, execution: UUID, ordinal: int, authorization: Authorization = None
+    ) -> dict[str, str]:
+        target = f"/internal/invocations/{team}/{execution}/{ordinal}"
+        if invocations is None or not valid_request(
+            invocations.worker_key, "POST", target, authorization
+        ):
+            raise HTTPException(401, "Worker capability is unavailable.")
+        state = journal(engine, invocations, Proposal(team, execution, ordinal))
+        if state is None:
+            raise HTTPException(404, "Tool proposal is unavailable.")
+        return {"state": state}
 
     @app.get("/internal/turns/{turn_id}/context")
     def context(turn_id: UUID, authorization: Authorization = None) -> Context:
@@ -96,6 +122,7 @@ def create_app(
 
         def persist() -> None:
             safe: dict[str, object]
+            arguments = None
             decision = result.decision
             if isinstance(decision, Final):
                 safe = {"kind": "final", "text": redact(decision.text)}
@@ -108,6 +135,9 @@ def create_app(
                     raise HTTPException(
                         422, "Tool proposal failed validation."
                     ) from None
+                if not safe_arguments(call.arguments):
+                    raise HTTPException(422, "Tool proposal failed validation.")
+                arguments = call.arguments
                 safe = {
                     "kind": "tool_call",
                     "name": decision.name,
@@ -115,6 +145,9 @@ def create_app(
                     "argument_digest": call.digest.hex(),
                 }
             with transaction(engine) as conn:
+                item = (
+                    authorize(conn, turn_id, hashed) if arguments is not None else None
+                )
                 accepted = conn.execute(
                     text(
                         "SELECT agentops.commit_turn(:id,:capability,:nonce,CAST(:result AS jsonb))"
@@ -126,8 +159,30 @@ def create_app(
                         "result": json.dumps(safe, allow_nan=False),
                     },
                 ).scalar_one()
-            if accepted is not True:
-                raise denied()
+                if accepted is not True:
+                    raise denied()
+                if (
+                    arguments is not None
+                    and invocations is not None
+                    and item is not None
+                ):
+                    proposal = Proposal(
+                        item["team_id"], item["execution_id"], item["turn"]
+                    )
+                    conn.execute(
+                        text("""
+                          INSERT INTO agentops.turn_tool_proposals(team_id,execution_id,ordinal,ciphertext)
+                          VALUES (:team,:execution,:ordinal,:ciphertext)
+                        """),
+                        {
+                            "team": proposal.team,
+                            "execution": proposal.execution,
+                            "ordinal": proposal.ordinal,
+                            "ciphertext": proposal.encrypt(
+                                invocations.argument_key, arguments
+                            ),
+                        },
+                    )
 
         await run_in_threadpool(persist)
         return Response(status_code=204)
@@ -141,5 +196,10 @@ def from_environment() -> FastAPI:
         local_fake=(
             os.environ.get("AGENTOPS_GATEWAY_MODE") == "local-fake"
             and os.environ.get("AGENTOPS_ENVIRONMENT", "local") == "local"
+        ),
+        invocations=InvocationSettings(
+            deployment_key(os.environ["AGENTOPS_WORKER_PROOF_KEY"]),
+            deployment_key(os.environ["AGENTOPS_TOOL_ARGUMENT_KEY"]),
+            Evaluator(os.environ["AGENTOPS_OPA_ORIGIN"]),
         ),
     )

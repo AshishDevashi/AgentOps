@@ -91,7 +91,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Load state, validate inputs, deny by default, invocation journal.
 - Acceptance: Forbidden operation never reaches fake adapter.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-013).
 
 ## AO-014 — Human approvals
 - Dependencies: 013

@@ -5,6 +5,7 @@ import os
 from collections.abc import Awaitable, Callable
 from uuid import uuid4
 
+from agentops_domain.opa import Evaluator
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy import Engine
@@ -13,7 +14,6 @@ from sqlalchemy.exc import SQLAlchemyError
 from agentops_api import agents, audit, auth, executions, policies, tools
 from agentops_api.ingress import BoundedRequests
 from agentops_api.oidc import OIDC, Settings
-from agentops_api.opa import Evaluator
 from agentops_api.problems import Problem, problem_response
 from database.connection import postgres_engine
 

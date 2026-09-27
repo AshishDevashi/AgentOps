@@ -6,8 +6,11 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from uuid import UUID
 
+import httpx
 from agentops_domain.execution import TERMINAL, redact
 from agentops_domain.manifest import Limits
+from agentops_domain.runner import local_gateway_origin
+from agentops_domain.workload import authorize_request
 from sqlalchemy import Connection, Engine, RowMapping, text
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
@@ -128,11 +131,17 @@ def result_kind(conn: Connection, execution: UUID, ordinal: int) -> str | None:
 
 class Activities:
     def __init__(
-        self, engine: Engine, origin: str, launch: Launcher = default_launcher
+        self,
+        engine: Engine,
+        origin: str,
+        launch: Launcher = default_launcher,
+        *,
+        worker_key: bytes | None = None,
     ) -> None:
-        if engine.url.username != "agentops_worker":
+        if engine.url.username != "agentops_worker" or not local_gateway_origin(origin):
             raise ValueError("Temporal activities require the worker login.")
         self.engine, self.origin, self.launch = engine, origin, launch
+        self.worker_key = worker_key
 
     @activity.defn(name="prepare_execution")
     def prepare(self, ref: ExecutionRef) -> Bounds:
@@ -257,6 +266,33 @@ class Activities:
                     outcome="denied",
                     metadata={"reason_codes": ["dispatch_unavailable"]},
                 )
+
+    @activity.defn(name="authorize_tool_proposal")
+    def authorize_tool(self, turn: Turn) -> str:
+        if self.worker_key is None:
+            self.deny(turn)
+            return "DENIED"
+        team, execution = ids(turn.ref)
+        target = f"/internal/invocations/{team}/{execution}/{turn.ordinal}"
+        try:
+            with httpx.Client(timeout=6, trust_env=False) as client:
+                response = client.post(
+                    self.origin + target,
+                    headers={
+                        "Authorization": authorize_request(
+                            self.worker_key, "POST", target
+                        )
+                    },
+                )
+                response.raise_for_status()
+                state = response.json()["state"]
+            if state in ("DENIED", "AUTHORIZED", "WAITING_APPROVAL"):
+                return str(state)
+        except (httpx.HTTPError, KeyError, ValueError, TypeError):
+            pass
+        raise ApplicationError(
+            "gateway_authorization_unavailable", type="gateway_unavailable"
+        )
 
     @activity.defn(name="finish_execution")
     def finish(self, outcome: Finish) -> str:

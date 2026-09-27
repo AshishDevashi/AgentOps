@@ -11,6 +11,7 @@ from urllib.parse import urlencode, urlsplit
 
 import httpx
 import jwt
+from agentops_domain.wire import is_endpoint
 
 from agentops_api.problems import Problem
 
@@ -21,18 +22,6 @@ def token_digest(value: str) -> bytes:
 
 def base64url(value: bytes) -> str:
     return urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
-
-
-def is_endpoint(value: str) -> bool:
-    url = urlsplit(value)
-    return bool(
-        url.hostname
-        and not (url.username or url.password or url.query or url.fragment)
-        and (
-            url.scheme == "https"
-            or (url.scheme == "http" and url.hostname == "127.0.0.1")
-        )
-    )
 
 
 @dataclass(frozen=True)

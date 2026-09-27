@@ -5,11 +5,11 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
-from agentops_domain.policy import ENGINE, Decision, PolicyVerdict, Rules
-from agentops_domain.tools import JSON
 from pydantic import ValidationError
 
-from agentops_api.oidc import is_endpoint
+from agentops_domain.policy import ENGINE, Decision, PolicyVerdict, Rules
+from agentops_domain.tools import JSON
+from agentops_domain.wire import is_endpoint
 
 
 class PolicyUnavailable(RuntimeError):

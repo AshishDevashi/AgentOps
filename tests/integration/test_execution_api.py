@@ -38,7 +38,9 @@ def test_request_quota_is_per_actor_and_team(database: Database) -> None:
             )
 
 
-def ready_submission(database: Database, browser: Browser) -> dict[str, str]:
+def ready_submission(
+    database: Database, browser: Browser, rules: Rules | None = None
+) -> dict[str, str]:
     environment = install_publication_fixture(database, browser)
     route = "/api/v1/agents"
     agent = browser.client.post(
@@ -58,7 +60,7 @@ def ready_submission(database: Database, browser: Browser) -> dict[str, str]:
     )
     assert manifest.status_code == 201, manifest.json()
     with database.engines["migration"].begin() as conn:
-        rules = Rules(rules=[])
+        rules = rules or Rules(rules=[])
         version = conn.execute(
             text(
                 "INSERT INTO agentops.policy_versions(team_id,policy_id,version,bundle_digest,rules,publisher_id) "

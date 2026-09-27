@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 from agentops_domain.execution import TERMINAL
+from agentops_domain.workload import deployment_key
 from sqlalchemy import Engine, text
 from temporalio.api.workflowservice.v1 import RegisterNamespaceRequest
 from temporalio.client import Client
@@ -95,6 +96,7 @@ def build_worker(
             activities.prepare,
             activities.run_turn,
             activities.deny,
+            activities.authorize_tool,
             activities.finish,
         ],
         activity_executor=executor,
@@ -128,7 +130,11 @@ async def main() -> None:
         except RPCError as error:
             if error.status != RPCStatusCode.ALREADY_EXISTS:
                 raise
-        activities = Activities(engine, origin)
+        activities = Activities(
+            engine,
+            origin,
+            worker_key=deployment_key(os.environ["AGENTOPS_WORKER_PROOF_KEY"]),
+        )
         dispatch = Dispatch(engine, client, queue)
         with ThreadPoolExecutor(max_workers=5) as executor:
             await asyncio.gather(

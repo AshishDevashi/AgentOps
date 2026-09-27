@@ -1,8 +1,8 @@
 from uuid import UUID, uuid4
 
 import pytest
-from agentops_api.opa import Evaluator
 from agentops_domain.manifest import ToolRef
+from agentops_domain.opa import Evaluator
 from agentops_domain.policy import PreviewInput, Resource, Rule, Rules, context_for
 
 from tests.integration.browser import sign_in_fixture

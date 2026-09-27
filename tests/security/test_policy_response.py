@@ -2,7 +2,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from agentops_api.opa import Evaluator
+from agentops_domain.opa import Evaluator
 from agentops_domain.policy import Rules
 
 

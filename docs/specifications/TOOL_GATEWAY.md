@@ -20,3 +20,19 @@ an enabled profile in the selected team. Synthetic adapters validate input
 again at entry, validate their output, and reject changed invocation digests.
 Their journal is process-local and their results remain deterministic across
 restarts. Durable dispatch and reconciliation are scheduled for AO-015.
+
+AO-013 authenticates worker requests using a deployment-owned proof with a
+20-second lifetime. The proof binds the audience, HTTP method, and resource
+path. The runner uses a separate one-turn credential. The worker submits
+references only. Under the execution lock, the gateway loads and verifies
+the committed proposal, published tool and profile grants, current policy,
+sandbox resource metadata, deadlines, and remaining tool budget. It
+records the decision, invocation digest, timeline event, and audit event in
+one transaction. A replay returns the same authorization decision.
+
+Migration 0011 stores proposal arguments using a separate gateway-only
+AES-256-GCM key with team, execution, and ordinal as associated data. Model
+arguments stay out of Temporal history. The local resource resolver accepts
+only the synthetic account and registered fixture aliases. Existing
+unprocessed proposals without ciphertext are denied. Dispatch depends on
+AO-014 and AO-015.

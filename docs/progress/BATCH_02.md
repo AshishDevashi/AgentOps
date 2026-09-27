@@ -1,0 +1,13 @@
+# Batch 02 security and application
+
+Authorized scope is AO-013 through AO-022. The local batch branch starts at
+`4a86dc3`. The owner accepted AO-001 and AO-002. The Batch 01 evidence and
+a fresh 26-test integration run verify the local predecessors through AO-012.
+Preserve ADR-001 through ADR-019. Use disposable local fixtures and no cloud
+credentials.
+
+## Ticket checkpoints
+
+- AO-013 implemented and locally verified. The gateway authenticates worker
+  proofs, resolves encrypted committed proposals, checks scope and OPA, and
+  journals immutable decisions atomically with audit and timeline events.
