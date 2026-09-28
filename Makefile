@@ -50,7 +50,7 @@ api:
 registry-test: check-config
 	$(PY_RUN) pytest tests/security/test_manifest.py tests/integration/test_registry.py
 
-.PHONY: manifest-schema tools-schema tool-test policy-test events-test execution-test runner-test gateway model-test worker workflow-test gateway-test
+.PHONY: manifest-schema tools-schema tool-test policy-test events-test execution-test runner-test gateway model-test worker workflow-test gateway-test approval-test
 manifest-schema:
 	PYTHONPATH=packages/domain-models $(PY_RUN) python -m scripts.generate_manifest_schema
 
@@ -74,6 +74,9 @@ gateway:
 
 gateway-test: check-config
 	$(PY_RUN) pytest tests/security/test_worker_proof.py tests/integration/test_gateway_invocation.py
+
+approval-test: check-config
+	$(PY_RUN) pytest tests/integration/test_human_approval.py
 
 runner-test: check-config
 	$(PY_RUN) pytest tests/security/test_bootstrap_binding.py tests/integration/test_runner_identity.py

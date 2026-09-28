@@ -15,6 +15,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import Field, ValidationError
 from sqlalchemy import Engine, text
 
+from agentops_gateway.approvals import approval_status
 from agentops_gateway.auth import Authorization, authorize, capability, denied
 from agentops_gateway.invocations import (
     InvocationSettings,
@@ -65,6 +66,20 @@ def create_app(
         if state is None:
             raise HTTPException(404, "Tool proposal is unavailable.")
         return {"state": state}
+
+    @app.post("/internal/invocations/{team}/{execution}/{ordinal}/approval")
+    def check_approval(
+        team: UUID, execution: UUID, ordinal: int, authorization: Authorization = None
+    ) -> dict[str, str]:
+        target = f"/internal/invocations/{team}/{execution}/{ordinal}/approval"
+        if invocations is None or not valid_request(
+            invocations.worker_key, "POST", target, authorization
+        ):
+            raise HTTPException(401, "Worker capability is unavailable.")
+        result = approval_status(engine, Proposal(team, execution, ordinal))
+        if result is None:
+            raise HTTPException(404, "Approval is unavailable.")
+        return result
 
     @app.get("/internal/turns/{turn_id}/context")
     def context(turn_id: UUID, authorization: Authorization = None) -> Context:

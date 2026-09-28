@@ -33,12 +33,14 @@ class InvocationSettings:
     worker_key: bytes = field(repr=False)
     argument_key: bytes = field(repr=False)
     evaluator: Evaluator
+    approval_ttl: int = 900
 
     def __post_init__(self) -> None:
         if (
             len(self.worker_key) != 32
             or len(self.argument_key) != 32
             or self.worker_key == self.argument_key
+            or not 1 <= self.approval_ttl <= 900
         ):
             raise ValueError(
                 "Invocation authorization requires separate deployment keys."
@@ -114,8 +116,8 @@ def lock_run(conn: Connection, proposal: Proposal) -> RowMapping | None:
           SELECT e.*,v.manifest,pv.rules,pv.bundle_digest,p.tool_allowlist,
             env.slug AS environment,env.region,env.account_id,env.sandbox,
             e.deadline_at>clock_timestamp() AND e.started_at IS NOT NULL
-              AND e.started_at+make_interval(secs=>(e.limits->>'maxActiveSeconds')::int)
-                  >clock_timestamp() AS within_time,
+              AND e.started_at+make_interval(secs=>(e.limits->>'maxActiveSeconds')::int
+                +e.approval_wait_seconds)>coalesce(e.waiting_since,clock_timestamp()) AS within_time,
             a.enabled AND p.enabled AND env.enabled
               AND e.policy_epoch=policy.epoch AND e.policy_version_id=policy.active_version_id
               AND EXISTS (
@@ -234,6 +236,8 @@ def installed_tool(conn: Connection, name: str, version: int) -> RowMapping | No
 def journal(
     engine: Engine, settings: InvocationSettings, proposal: Proposal
 ) -> str | None:
+    from agentops_gateway.approvals import create_approval
+
     values = {
         "team": proposal.team,
         "execution": proposal.execution,
@@ -313,6 +317,7 @@ def journal(
         }
         target, kind = proposal.execution, "execution"
         if installed is not None and call is not None:
+            digest = invocation_digest(proposal, run, installed["id"], call.arguments)
             conn.execute(
                 text("""
                   INSERT INTO agentops.tool_invocations(
@@ -326,12 +331,12 @@ def journal(
                     "tool": installed["id"],
                     "args": json.dumps(call.arguments, allow_nan=False),
                     "ciphertext": turn["ciphertext"],
-                    "digest": invocation_digest(
-                        proposal, run, installed["id"], call.arguments
-                    ),
+                    "digest": digest,
                     "state": state,
                 },
             )
+            if state == "WAITING_APPROVAL":
+                create_approval(conn, proposal, run, digest, settings.approval_ttl)
             target, kind = proposal.id, "invocation"
         conn.execute(
             text("""

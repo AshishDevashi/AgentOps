@@ -1,7 +1,7 @@
 """Deterministic Temporal workflow. History carries references and status only."""
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
@@ -36,6 +36,14 @@ class Finish:
     reason: str
 
 
+@dataclass(frozen=True)
+class ApprovalWait:
+    state: str
+    approval_id: str
+    expires_at: str
+    remaining: float
+
+
 DB_RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=1),
     maximum_interval=timedelta(seconds=10),
@@ -56,11 +64,40 @@ def workflow_id(execution_id: str) -> str:
 class ExecutionWorkflow:
     def __init__(self) -> None:
         self.stop = False
+        self.approval_wake = 0
 
     @workflow.signal
     def cancel_requested(self, execution_id: str) -> None:
         if workflow.info().workflow_id == workflow_id(execution_id):
             self.stop = True
+
+    @workflow.signal
+    def approval_updated(self, approval_id: str) -> None:
+        if len(approval_id) == 36:
+            self.approval_wake += 1
+
+    async def wait_for_approval(self, ref: ExecutionRef, ordinal: int) -> ApprovalWait:
+        while not self.stop:
+            wake = self.approval_wake
+            result: ApprovalWait = await workflow.execute_activity(
+                "poll_tool_approval",
+                Turn(ref, ordinal, 0),
+                result_type=ApprovalWait,
+                start_to_close_timeout=timedelta(seconds=10),
+                retry_policy=DB_RETRY,
+            )
+            if result.state != "PENDING":
+                return result
+            expires = datetime.fromisoformat(result.expires_at)
+            interval = min(15, max(0.5, (expires - workflow.now()).total_seconds()))
+            try:
+                await workflow.wait_condition(
+                    lambda: self.stop or self.approval_wake != wake,
+                    timeout=timedelta(seconds=interval),
+                )
+            except TimeoutError:
+                continue
+        return ApprovalWait("CANCELLED", "", "", 0)
 
     @workflow.run
     async def run(self, ref: ExecutionRef) -> str:
@@ -120,6 +157,19 @@ class ExecutionWorkflow:
                         start_to_close_timeout=timedelta(seconds=10),
                         retry_policy=DB_RETRY,
                     )
+                    if authorization == "WAITING_APPROVAL" and workflow.patched(
+                        "durable-approvals-v1"
+                    ):
+                        approval = await self.wait_for_approval(ref, ordinal)
+                        if self.stop:
+                            state, reason = "CANCELLED", "cancel_signal"
+                            break
+                        deadline = workflow.now() + timedelta(
+                            seconds=approval.remaining
+                        )
+                        authorization = (
+                            "AUTHORIZED" if approval.state == "APPROVED" else "DENIED"
+                        )
                 except ActivityError:
                     state, reason = "FAILED", "gateway_authorization_unavailable"
                     break

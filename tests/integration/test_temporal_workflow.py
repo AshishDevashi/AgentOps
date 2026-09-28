@@ -6,10 +6,13 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from multiprocessing import get_context
 from multiprocessing.synchronize import Event
+from secrets import token_bytes
 from uuid import UUID, uuid4
 
 import pytest
+from agentops_domain.opa import Evaluator
 from agentops_gateway.api import create_app
+from agentops_gateway.invocations import InvocationSettings
 from agentops_worker.activities import Activities, default_launcher
 from agentops_worker.service import Dispatch, build_worker, connect_local
 from agentops_worker.workflow import workflow_id
@@ -22,9 +25,83 @@ from scripts.local_compose import ROOT
 from tests.integration.browser import Browser, sign_in_fixture
 from tests.integration.conftest import Database, database_project
 from tests.integration.test_execution_api import ready_submission
+from tests.integration.test_human_approval import approval_rules
 from tests.integration.test_runner_identity import serve_local
 
 pytestmark = pytest.mark.integration
+
+
+def test_temporal_approval_wait_survives_worker_restart(
+    workflow_database: tuple[Database, str, str],
+) -> None:
+    database, address, namespace = workflow_database
+    database.compose.run("up", "-d", "--wait", "--wait-timeout", "90", "opa")
+    opa = database.compose.run("port", "opa", "8181", capture=True).stdout.strip()
+    settings = InvocationSettings(
+        token_bytes(32), token_bytes(32), Evaluator(f"http://{opa}")
+    )
+    app = create_app(database.engines["gateway"], local_fake=True, invocations=settings)
+    with (
+        serve_local(app) as origin,
+        sign_in_fixture(database, ("developer", "operator", "viewer")) as owner,
+        sign_in_fixture(database, ("approver",), team=owner.team) as approver,
+    ):
+        body = ready_submission(database, owner, approval_rules(owner.team))
+
+        async def scenario() -> None:
+            client = await connect_local(address, namespace)
+            dispatcher = Dispatch(
+                database.engines["worker"], client, f"approval-{uuid4().hex}"
+            )
+            activities = Activities(
+                database.engines["worker"], origin, worker_key=settings.worker_key
+            )
+            with ThreadPoolExecutor(5) as executor:
+                async with build_worker(
+                    client, dispatcher.task_queue, activities, executor
+                ):
+                    execution = submit(
+                        owner, {**body, "task": "synthetic:propose approval"}
+                    )
+                    await dispatcher.tick()
+                    async with asyncio.timeout(20):
+                        while (
+                            owner.client.get(f"/api/v1/executions/{execution}").json()[
+                                "state"
+                            ]
+                            != "WAITING_APPROVAL"
+                        ):
+                            await asyncio.sleep(0.1)
+                page = approver.client.get(
+                    "/api/v1/approvals", params={"team_id": str(owner.team)}
+                )
+                assert page.status_code == 200, page.json()
+                approval = page.json()["data"][0]
+                decision = approver.client.post(
+                    f"/api/v1/approvals/{approval['id']}/approve",
+                    headers={**approver.headers(), "If-Match": "1"},
+                    json={
+                        "reason": "Synthetic independent review",
+                        "digest": approval["digest"],
+                    },
+                )
+                assert decision.status_code == 200, decision.json()
+                async with build_worker(
+                    client, dispatcher.task_queue, activities, executor
+                ):
+                    await dispatcher.tick()
+                    assert await result(client, execution) == "FAILED"
+                    view = owner.client.get(
+                        f"/api/v1/executions/{execution}/events"
+                    ).text
+                    assert "gateway_dispatch_unavailable" in view
+                    assert "APPROVED" in view
+                history = await client.get_workflow_handle(
+                    workflow_id(execution)
+                ).fetch_history()
+                assert "Synthetic independent review" not in history.to_json()
+
+        asyncio.run(scenario())
 
 
 @pytest.fixture(scope="module")

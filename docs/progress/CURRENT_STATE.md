@@ -2,12 +2,12 @@
 
 | Field | State |
 |---|---|
-| Current ticket | AO-014 human approvals |
-| Completed tickets | AO-001 through AO-013 locally verified. AO-001 and AO-002 accepted by the owner. |
-| Pending tickets | AO-014 through AO-022 authorized. |
-| Latest Git commit | HEAD, `feat(AO-013): authorize tool proposals inside the gateway` |
-| Architecture decisions | ADR-001 through ADR-019 preserved. Gateway independently evaluates encrypted, committed tool proposals. |
-| Test status | All 26 Batch 01 integration checks passed on rerun. AO-013 gateway, database, workflow, lint, type and non-Docker tests passed. |
+| Current ticket | AO-015 dispatch and reconciliation |
+| Completed tickets | AO-001 through AO-014 locally verified. AO-001 and AO-002 accepted by the owner. |
+| Pending tickets | AO-015 through AO-022 authorized. |
+| Latest Git commit | HEAD, `feat(AO-014): persist and resume independent approvals` |
+| Architecture decisions | ADR-001 through ADR-019 preserved. The gateway owns invocation bindings. Temporal durably waits for approvals. |
+| Test status | The Batch 01 integration rerun passed all 26 tests. AO-013 and AO-014 targeted checks passed, including real Temporal worker restart during approval. |
 | Known defects | Starlette emits an HTTPX TestClient deprecation warning. |
 | Unresolved blockers | No local batch blocker. Hosted CI, native Linux, and live provider and AWS checks remain unverified. |
-| Next action | Implement durable independent human approvals and transactional decision handling. |
+| Next action | Add gateway revalidation, dispatch claims, synthetic execution, and reconciliation. |

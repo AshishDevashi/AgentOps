@@ -33,6 +33,7 @@ from agentops_api.records import (
     Mutation,
     revision_header,
 )
+from database.approvals import approval_event
 from database.connection import set_scope, transaction
 from database.events import append_audit, enqueue, record_execution_event
 
@@ -350,6 +351,20 @@ def cancel(
         )
         result = Execution.model_validate(dict(row))
         persist_state_event(conn, result)
+        if old != "QUEUED":
+            invalidated = conn.execute(
+                text("SELECT agentops.invalidate_cancelled_approvals(:id)"),
+                {"id": execution_id},
+            ).scalars()
+            for approval_id in invalidated:
+                approval_event(
+                    conn,
+                    team=team,
+                    execution=execution_id,
+                    approval=approval_id,
+                    state="INVALIDATED",
+                    trace=result.trace_id,
+                )
         enqueue(
             conn,
             team=team,

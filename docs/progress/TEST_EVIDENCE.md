@@ -89,3 +89,17 @@ replays, and database immutability. No tool adapter was called.
 
 PASS `make db-test` (5 tests in 6.74 s), `make workflow-test` (1 test in
 32.75 s), and `make lint typecheck test` (53 non-Docker tests).
+
+## AO-014
+
+- PASS `make approval-test`. Two integration tests passed in 14.77 s
+  with real PostgreSQL and OPA. Verified authorization, self-approval denial,
+  changed digest rejection, concurrent approve/reject, exact replay,
+  transactional consumption, expiry, and cancellation invalidation.
+- PASS `make workflow-test`. Two integration tests passed in 38.11 s.
+  The approval was decided while the worker was stopped. A replacement
+  worker resumed using the outbox signal and authoritative gateway state.
+  The decision reason stayed out of Temporal history. Dispatch remained
+  disabled at this ticket boundary.
+- PASS `make gateway-test` (2 tests in 11.06 s), `make db-test`
+  (5 tests in 6.64 s), and Ruff and strict mypy.

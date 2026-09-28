@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
-from agentops_api import agents, audit, auth, executions, policies, tools
+from agentops_api import agents, approvals, audit, auth, executions, policies, tools
 from agentops_api.ingress import BoundedRequests
 from agentops_api.oidc import OIDC, Settings
 from agentops_api.problems import Problem, problem_response
@@ -38,6 +38,7 @@ def create_app(
     app.state.services = auth.Services(engine, settings, OIDC(settings))
     app.include_router(auth.router)
     app.include_router(agents.router)
+    app.include_router(approvals.router)
     app.include_router(audit.router)
     app.include_router(executions.router)
     app.state.audit_reader = audit_reader

@@ -98,7 +98,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Independent decisions, TTL, digest, transactional consumption.
 - Acceptance: Concurrent approval/reject, replay, expiry, mutation blocked.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-014).
 
 ## AO-015 — Dispatch and reconciliation
 - Dependencies: 014

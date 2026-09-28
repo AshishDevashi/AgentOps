@@ -6,6 +6,7 @@ import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from uuid import UUID
 
 from agentops_domain.execution import TERMINAL
 from agentops_domain.workload import deployment_key
@@ -30,7 +31,14 @@ class Dispatch:
         self.engine, self.client, self.task_queue = engine, client, task_queue
 
     async def send(self, lease: Lease) -> None:
-        if lease.payload != {"execution_id": str(lease.aggregate_id)}:
+        kind = lease.kind
+        approval_id = None
+        if kind == "approval.updated" and set(lease.payload) == {"approval_id"}:
+            raw = lease.payload["approval_id"]
+            if not isinstance(raw, str):
+                raise ValueError("Unexpected approval event.")
+            approval_id = str(UUID(raw))
+        elif lease.payload != {"execution_id": str(lease.aggregate_id)}:
             raise ValueError("Unexpected outbox payload.")
         with transaction(self.engine, team_id=lease.team_id) as conn:
             state = conn.execute(
@@ -60,6 +68,12 @@ class Dispatch:
             await self.client.get_workflow_handle(name).signal(
                 ExecutionWorkflow.cancel_requested,
                 ref.execution_id,
+                rpc_timeout=timedelta(seconds=5),
+            )
+        elif lease.kind == "approval.updated" and approval_id is not None:
+            await self.client.get_workflow_handle(name).signal(
+                ExecutionWorkflow.approval_updated,
+                approval_id,
                 rpc_timeout=timedelta(seconds=5),
             )
         else:
@@ -97,6 +111,7 @@ def build_worker(
             activities.run_turn,
             activities.deny,
             activities.authorize_tool,
+            activities.poll_approval,
             activities.finish,
         ],
         activity_executor=executor,

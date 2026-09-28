@@ -1,4 +1,9 @@
 # PostgreSQL schema specification
+
+Batch 02 proposal arguments use gateway-only authenticated encryption and
+transaction-scoped row access. Approval rows enforce immutable invocation
+bindings and expiry. The execution stores its current wait start and
+accumulated approval wait seconds for active-budget accounting.
 SQL migrations generated in AO-003, reviewed against this relational contract. UUID PK default generated server side; timestamptz created_at NOT NULL on all entities; updated_at/revision on mutable entities. JSONB validated at service boundary; FK deletes RESTRICT except short-lived tokens; no cascade deletion of audit/history. All scoped objects carry team_id; composite FK `(team_id,id)` prevents cross-team associations. Seed one organization. Unique names use normalized lowercase slugs.
 
 | Table | Required fields beyond id, created_at | Constraints / indexes |

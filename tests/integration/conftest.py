@@ -70,7 +70,7 @@ def database_project() -> Iterator[Database]:
                     "agentops",
                 )
                 engines[role] = postgres_engine(
-                    url.render_as_string(hide_password=False), pool_size=1
+                    url.render_as_string(hide_password=False), pool_size=2
                 )
         cfg = Config(str(ROOT / "alembic.ini"))
         command_args = ("head", "base", "head")

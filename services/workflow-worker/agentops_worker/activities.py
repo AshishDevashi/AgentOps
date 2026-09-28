@@ -16,7 +16,7 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from agentops_worker.launcher import launch_local
-from agentops_worker.workflow import Bounds, ExecutionRef, Finish, Turn
+from agentops_worker.workflow import ApprovalWait, Bounds, ExecutionRef, Finish, Turn
 from database.connection import transaction
 from database.events import append_audit, record_execution_event
 from database.runtime import Capability, issue, revoke
@@ -37,6 +37,7 @@ def read_run(conn: Connection, team: UUID, execution: UUID) -> RowMapping:
         conn.execute(
             text("""
       SELECT e.id,e.team_id,e.state,e.limits,e.trace_id,e.deadline_at,e.started_at,
+        e.waiting_since,e.approval_wait_seconds,
         a.enabled AND p.enabled AND env.enabled AND e.policy_epoch=policy.epoch
         AND e.policy_version_id=policy.active_version_id AND EXISTS (
           SELECT FROM agentops.memberships m JOIN agentops.users u ON u.id=m.user_id
@@ -115,7 +116,12 @@ def remaining(run: RowMapping, budget: Limits) -> float:
     deadline: datetime = run["deadline_at"]
     started: datetime | None = run["started_at"]
     elapsed = (deadline - now).total_seconds()
-    active = (now - started).total_seconds() if started else 0
+    waiting: datetime | None = run["waiting_since"]
+    active = (
+        ((waiting or now) - started).total_seconds() - run["approval_wait_seconds"]
+        if started
+        else 0
+    )
     return min(elapsed, budget.max_active_seconds - active)
 
 
@@ -272,8 +278,20 @@ class Activities:
         if self.worker_key is None:
             self.deny(turn)
             return "DENIED"
+        state = self.gateway_request(turn)["state"]
+        if state in ("DENIED", "AUTHORIZED", "WAITING_APPROVAL"):
+            return state
+        raise ApplicationError(
+            "gateway_authorization_unavailable", type="gateway_unavailable"
+        )
+
+    def gateway_request(self, turn: Turn, path: str = "") -> dict[str, str]:
+        if self.worker_key is None:
+            raise ApplicationError(
+                "gateway_worker_proof_unavailable", non_retryable=True
+            )
         team, execution = ids(turn.ref)
-        target = f"/internal/invocations/{team}/{execution}/{turn.ordinal}"
+        target = f"/internal/invocations/{team}/{execution}/{turn.ordinal}{path}"
         try:
             with httpx.Client(timeout=6, trust_env=False) as client:
                 response = client.post(
@@ -285,13 +303,31 @@ class Activities:
                     },
                 )
                 response.raise_for_status()
-                state = response.json()["state"]
-            if state in ("DENIED", "AUTHORIZED", "WAITING_APPROVAL"):
-                return str(state)
+                fields = response.json()
+            if (
+                isinstance(fields, dict)
+                and all(
+                    isinstance(key, str) and isinstance(value, str)
+                    for key, value in fields.items()
+                )
+                and isinstance(fields.get("state"), str)
+            ):
+                return fields
         except (httpx.HTTPError, KeyError, ValueError, TypeError):
             pass
         raise ApplicationError(
             "gateway_authorization_unavailable", type="gateway_unavailable"
+        )
+
+    @activity.defn(name="poll_tool_approval")
+    def poll_approval(self, turn: Turn) -> ApprovalWait:
+        result = self.gateway_request(turn, "/approval")
+        team, execution = ids(turn.ref)
+        with transaction(self.engine, team_id=team) as conn:
+            run = read_run(conn, team, execution)
+            seconds = max(0, remaining(run, Limits.model_validate(run["limits"])))
+        return ApprovalWait(
+            result["state"], result["id"], result["expires_at"], seconds
         )
 
     @activity.defn(name="finish_execution")

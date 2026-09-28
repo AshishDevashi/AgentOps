@@ -11,3 +11,6 @@ credentials.
 - AO-013 implemented and locally verified. The gateway authenticates worker
   proofs, resolves encrypted committed proposals, checks scope and OPA, and
   journals immutable decisions atomically with audit and timeline events.
+- AO-014 implemented and locally verified. The gateway binds each approval
+  to one digest. The Control API enforces independent decisions and durable
+  replay. Temporal resumes after a decision even if the worker restarted.
