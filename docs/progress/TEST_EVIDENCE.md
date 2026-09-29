@@ -117,3 +117,16 @@ PASS `make db-test` (5 tests in 6.74 s), `make workflow-test` (1 test in
 - PASS `make lint typecheck test` (53 non-Docker tests) and `git diff --check`.
   Initial runs exposed the existing timeline event allowlist. Migration
   0013 adds the two event types, and the regression then passed.
+
+## AO-016
+
+PASS `make aws-tool-test`. Nine tests passed in 0.69 s. Botocore Stubber
+matched all seven tools and the exact STS request. Checks included
+profile/team mismatch, unregistered aliases, invalid instance ownership
+or management tags, expired credentials, and the separation of metadata
+and write session permissions. The SDK credential files and metadata
+were unavailable to the stub tests by design.
+
+PASS `make dispatch-test` (2 tests in 11.99 s) and `make gateway-test`
+(2 tests in 10.86 s). Real STS, AWS operations, and effective staging
+permissions are NOT RUN.

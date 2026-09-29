@@ -29,6 +29,7 @@ from agentops_gateway.invocations import (
 )
 from database.connection import transaction
 from database.events import append_audit, record_execution_event
+from tools.aws.real import Scope
 
 
 class Result(Protocol):
@@ -46,6 +47,7 @@ class Adapter(Protocol):
 @dataclass(frozen=True)
 class Claim:
     call: ValidatedCall
+    scope: Scope
 
 
 def sanitized(value: object) -> object:
@@ -233,7 +235,7 @@ class Dispatcher:
                     "claimed",
                     lease_seconds=self.lease_seconds,
                 )
-                return Claim(call)
+                return Claim(call, proposal.aws_scope(current))
             except Rejected as error:
                 reason = str(error)
             except (ValueError, TypeError, InvalidTag, KeyError):
@@ -264,11 +266,15 @@ class Dispatcher:
         if not isinstance(claim, Claim):
             return claim
         try:
-            result = self.adapter.execute(proposal.id, claim.call)
+            result: Result = (
+                self.adapter.execute(proposal.id, claim.call)
+                if self.settings.aws is None
+                else self.settings.aws.execute(claim.scope, claim.call)
+            )
             validate_result(claim.call.tool, result.data)
             cleaned = sanitized(result.data)
             if not isinstance(cleaned, dict) or not re.fullmatch(
-                r"[0-9a-f]{32}", result.provider_request_id
+                r"[a-zA-Z0-9/_+=-]{8,128}", result.provider_request_id
             ):
                 raise ValueError("Adapter response is unavailable.")
             validate_result(claim.call.tool, cleaned)

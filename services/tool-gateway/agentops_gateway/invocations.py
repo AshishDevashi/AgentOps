@@ -24,6 +24,7 @@ from sqlalchemy import Connection, Engine, RowMapping, text
 from database.connection import transaction
 from database.events import append_audit, record_execution_event
 from tools.aws.fake import DEMO_INSTANCE
+from tools.aws.real import AWSAdapter, Scope
 
 INVOCATION_NAMESPACE = UUID("d6e5f97f-2ea9-4ecf-b0ab-194a113b6d07")
 
@@ -34,6 +35,7 @@ class InvocationSettings:
     argument_key: bytes = field(repr=False)
     evaluator: Evaluator
     approval_ttl: int = 900
+    aws: AWSAdapter | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -75,6 +77,17 @@ class Proposal:
             raise ValueError("Expected canonical invocation arguments.")
         return decoded
 
+    def aws_scope(self, run: RowMapping) -> Scope:
+        return Scope(
+            self.team,
+            self.execution,
+            run["environment"],
+            run["account_id"],
+            run["region"],
+            run["role_alias"],
+            run["sandbox"],
+        )
+
 
 class Rejected(ValueError):
     """A stable, redacted reason for denying a tool."""
@@ -113,7 +126,7 @@ def lock_run(conn: Connection, proposal: Proposal) -> RowMapping | None:
     return (
         conn.execute(
             text("""
-          SELECT e.*,v.manifest,pv.rules,pv.bundle_digest,p.tool_allowlist,
+          SELECT e.*,v.manifest,pv.rules,pv.bundle_digest,p.tool_allowlist,p.role_alias,
             env.slug AS environment,env.region,env.account_id,env.sandbox,
             e.deadline_at>clock_timestamp() AND e.started_at IS NOT NULL
               AND e.started_at+make_interval(secs=>(e.limits->>'maxActiveSeconds')::int
@@ -192,7 +205,13 @@ def evaluate(
         raise Rejected("tool_not_allowed")
     if call.tool.risk == "critical":
         raise Rejected("critical_risk")
-    resource = synthetic_resource(run, call)
+    if settings.aws is None:
+        resource = synthetic_resource(run, call)
+    else:
+        try:
+            resource = settings.aws.resource(proposal.aws_scope(run), call)
+        except (ValueError, OSError):
+            raise Rejected("resource_verification_denied") from None
     rules = Rules.model_validate(run["rules"])
     if rules.digest() != run["bundle_digest"]:
         raise Rejected("policy_digest_mismatch")

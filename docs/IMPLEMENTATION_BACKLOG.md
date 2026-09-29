@@ -112,7 +112,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Boto3 fixed methods, STS session, scoped resource validation.
 - Acceptance: Stubber tests; IAM staging tests deferred to 026.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified with SDK stubs. Live IAM checks are deferred to AO-026. See [batch evidence](progress/TEST_EVIDENCE.md#ao-016).
 
 ## AO-017 — Telemetry
 - Dependencies: 012,015

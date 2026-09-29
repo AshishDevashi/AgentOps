@@ -6,6 +6,7 @@ import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from uuid import UUID
 
 from agentops_domain.execution import redact
@@ -34,6 +35,7 @@ from agentops_gateway.model import Registry, complete, local_models
 from database.connection import postgres_engine, transaction
 from database.runtime import hash_capability
 from tools.aws.fake import FakeAdapter
+from tools.aws.real import AWSAdapter, ProfileConfig
 
 LOG = logging.getLogger("agentops.gateway")
 
@@ -51,8 +53,11 @@ def create_app(
     invocations: InvocationSettings | None = None,
     tool_adapter: Adapter | None = None,
 ) -> FastAPI:
-    if not local_fake or engine.url.username != "agentops_gateway":
-        raise ValueError("Local runner mode requires the dedicated gateway login.")
+    has_aws = invocations is not None and invocations.aws is not None
+    if local_fake == has_aws or engine.url.username != "agentops_gateway":
+        raise ValueError(
+            "Select an exclusive gateway mode and the dedicated gateway login."
+        )
     dispatcher = (
         Dispatcher(engine, invocations, tool_adapter or FakeAdapter())
         if invocations is not None
@@ -266,15 +271,22 @@ def create_app(
 
 
 def from_environment() -> FastAPI:
+    mode = os.environ.get("AGENTOPS_GATEWAY_MODE")
+    environment = os.environ.get("AGENTOPS_ENVIRONMENT", "local")
+    aws = None
+    if mode == "sandbox-aws" and environment == "staging":
+        with Path(os.environ["AGENTOPS_AWS_TOOL_PROFILES"]).open("rb") as source:
+            profile_data = source.read(262145)
+        if len(profile_data) > 262144:
+            raise ValueError("AWS profile configuration exceeds its size limit.")
+        aws = AWSAdapter(ProfileConfig.model_validate(strict_json(profile_data)))
     return create_app(
         postgres_engine(os.environ["AGENTOPS_GATEWAY_DSN"]),
-        local_fake=(
-            os.environ.get("AGENTOPS_GATEWAY_MODE") == "local-fake"
-            and os.environ.get("AGENTOPS_ENVIRONMENT", "local") == "local"
-        ),
+        local_fake=mode == "local-fake" and environment == "local",
         invocations=InvocationSettings(
             deployment_key(os.environ["AGENTOPS_WORKER_PROOF_KEY"]),
             deployment_key(os.environ["AGENTOPS_TOOL_ARGUMENT_KEY"]),
             Evaluator(os.environ["AGENTOPS_OPA_ORIGIN"]),
+            aws=aws,
         ),
     )

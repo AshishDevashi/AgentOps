@@ -51,3 +51,21 @@ claim, and the gateway records the actual outcome when available. An
 authorized administrator can append confirmed evidence to an UNKNOWN
 invocation and close the execution. The invocation remains UNKNOWN in
 the dispatch journal and cannot make another provider call.
+
+AO-016 adds the seven fixed AWS SDK adapters. An opt-in staging gateway
+loads a deployment-controlled profile map keyed by team, environment,
+account, region, and alias. The gateway requires an ECS task role. STS
+sessions expire after 900 seconds and bind source identity and the team
+session tag. Each session policy scopes one operation. Reads of EC2
+targets verify the account, registered ID, and managed tag. Reboot verifies
+the tag again and uses one SDK attempt. The resolver session has read
+permissions only. Live IAM, task identity, CloudTrail, and network checks
+are deferred to AO-026.
+
+Some AWS read operations require wildcard resource permissions. The
+adapter limits EC2 reads to registered instance IDs, filters Cost
+Explorer to the configured linked account, and fixes metric dimensions.
+Configure the role trust and effective IAM policy before staging and
+review the resulting permissions against the AWS service references.
+[STS AssumeRole](https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html)
+· [EC2 service authorization](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ec2.html)

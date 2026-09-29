@@ -17,3 +17,6 @@ credentials.
 - AO-015 implemented and locally verified. Dispatch consumes approvals in
   the leased claim transaction. Expired and ambiguous outcomes require
   human reconciliation. Provider calls are never repeated for such records.
+- AO-016 implemented and locally verified with AWS SDK stubs. The fixed
+  adapters use short-lived, resource-scoped sessions. Real IAM and AWS
+  validation remain an AO-026 gate.
