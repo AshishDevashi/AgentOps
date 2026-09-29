@@ -1,7 +1,11 @@
 """Private HTTP API for fixed runner capabilities."""
 
+import asyncio
 import json
+import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from uuid import UUID
 
 from agentops_domain.execution import redact
@@ -12,11 +16,14 @@ from agentops_domain.tools import ToolValidationError, validate_call
 from agentops_domain.wire import strict_json
 from agentops_domain.workload import deployment_key, valid_request
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import Field, ValidationError
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from agentops_gateway.approvals import approval_status
 from agentops_gateway.auth import Authorization, authorize, capability, denied
+from agentops_gateway.dispatch import Adapter, Dispatcher
 from agentops_gateway.invocations import (
     InvocationSettings,
     Proposal,
@@ -26,6 +33,9 @@ from agentops_gateway.invocations import (
 from agentops_gateway.model import Registry, complete, local_models
 from database.connection import postgres_engine, transaction
 from database.runtime import hash_capability
+from tools.aws.fake import FakeAdapter
+
+LOG = logging.getLogger("agentops.gateway")
 
 
 class Result(StrictModel):
@@ -39,15 +49,49 @@ def create_app(
     local_fake: bool,
     registry: Registry | None = None,
     invocations: InvocationSettings | None = None,
+    tool_adapter: Adapter | None = None,
 ) -> FastAPI:
     if not local_fake or engine.url.username != "agentops_gateway":
         raise ValueError("Local runner mode requires the dedicated gateway login.")
+    dispatcher = (
+        Dispatcher(engine, invocations, tool_adapter or FakeAdapter())
+        if invocations is not None
+        else None
+    )
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async def recover() -> None:
+            while dispatcher is not None:
+                try:
+                    await asyncio.to_thread(dispatcher.expire)
+                except SQLAlchemyError:
+                    LOG.warning("dispatch_expiry_scan_unavailable")
+                await asyncio.sleep(2)
+
+        recovery = asyncio.create_task(recover())
+        try:
+            yield
+        finally:
+            recovery.cancel()
+            await asyncio.gather(recovery, return_exceptions=True)
+
     app = FastAPI(
         title="AgentOps private gateway",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        lifespan=lifespan,
     )
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_unavailable(
+        request: Request, error: SQLAlchemyError
+    ) -> JSONResponse:
+        LOG.warning("gateway_database_unavailable")
+        return JSONResponse(
+            {"detail": "Gateway database unavailable."}, status_code=503
+        )
 
     @app.get("/livez")
     def live() -> dict[str, str]:
@@ -80,6 +124,22 @@ def create_app(
         if result is None:
             raise HTTPException(404, "Approval is unavailable.")
         return result
+
+    @app.post("/internal/invocations/{team}/{execution}/{ordinal}/dispatch")
+    def dispatch(
+        team: UUID, execution: UUID, ordinal: int, authorization: Authorization = None
+    ) -> dict[str, str]:
+        target = f"/internal/invocations/{team}/{execution}/{ordinal}/dispatch"
+        if (
+            invocations is None
+            or dispatcher is None
+            or not valid_request(invocations.worker_key, "POST", target, authorization)
+        ):
+            raise HTTPException(401, "Worker capability is unavailable.")
+        state = dispatcher.execute(Proposal(team, execution, ordinal))
+        if state is None:
+            raise HTTPException(404, "Invocation is unavailable.")
+        return {"state": state}
 
     @app.get("/internal/turns/{turn_id}/context")
     def context(turn_id: UUID, authorization: Authorization = None) -> Context:

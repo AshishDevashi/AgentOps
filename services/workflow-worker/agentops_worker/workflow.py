@@ -99,6 +99,21 @@ class ExecutionWorkflow:
                 continue
         return ApprovalWait("CANCELLED", "", "", 0)
 
+    async def dispatch(self, ref: ExecutionRef, ordinal: int) -> str:
+        deadline = workflow.now() + timedelta(seconds=65)
+        while workflow.now() < deadline:
+            result: str = await workflow.execute_activity(
+                "dispatch_tool",
+                Turn(ref, ordinal, 0),
+                result_type=str,
+                start_to_close_timeout=timedelta(seconds=10),
+                retry_policy=DB_RETRY,
+            )
+            if result != "DISPATCHING":
+                return result
+            await workflow.sleep(1)
+        return "UNKNOWN"
+
     @workflow.run
     async def run(self, ref: ExecutionRef) -> str:
         bounds: Bounds = await workflow.execute_activity(
@@ -174,8 +189,23 @@ class ExecutionWorkflow:
                     state, reason = "FAILED", "gateway_authorization_unavailable"
                     break
                 if authorization != "DENIED":
-                    state, reason = "FAILED", "gateway_dispatch_unavailable"
-                    break
+                    if not workflow.patched("safe-tool-dispatch-v1"):
+                        state, reason = "FAILED", "gateway_dispatch_unavailable"
+                        break
+                    try:
+                        dispatch = await self.dispatch(ref, ordinal)
+                    except ActivityError:
+                        state, reason = "FAILED", "dispatch_unavailable"
+                        break
+                    if dispatch == "UNKNOWN":
+                        state, reason = "FAILED", "dispatch_outcome_unknown"
+                        break
+                    if dispatch == "SUCCEEDED":
+                        tools += 1
+                        continue
+                    if dispatch != "DENIED":
+                        state, reason = "FAILED", "dispatch_failed"
+                        break
             else:
                 await workflow.execute_activity(
                     "deny_tool_proposal",

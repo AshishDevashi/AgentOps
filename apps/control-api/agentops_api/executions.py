@@ -5,7 +5,7 @@ import json
 from collections.abc import AsyncIterator
 from datetime import datetime
 from time import monotonic
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from agentops_domain.execution import TERMINAL, ExecutionState, redact
@@ -382,6 +382,108 @@ def cancel(
             metadata={"previous_state": old, "new_state": result.state},
         )
         pending.save(conn, execution_id, result)
+        return result
+
+
+class Reconciliation(Reason):
+    outcome: Literal["confirmed_succeeded", "confirmed_failed"]
+
+
+class Resolution(BaseModel):
+    id: UUID
+    invocation_id: UUID
+    execution_id: UUID
+    outcome: Literal["confirmed_succeeded", "confirmed_failed"]
+
+
+@router.post("/{execution_id}/invocations/{invocation_id}/reconcile", status_code=201)
+def reconcile(
+    execution_id: UUID,
+    invocation_id: UUID,
+    body: Reconciliation,
+    principal: WriteDep,
+    svc: ServicesDep,
+    key: IdempotencyKey,
+    if_match: IfMatch,
+) -> Resolution:
+    expected = revision_header(if_match)
+    with transaction(svc.engine, actor_id=principal.user_id) as conn:
+        team = locate(conn, principal, execution_id, {"admin"})
+        mutation = Mutation.for_request(
+            team,
+            principal.user_id,
+            "execution.reconcile",
+            key,
+            {
+                "execution": str(execution_id),
+                "invocation": str(invocation_id),
+                "revision": expected,
+                **body.model_dump(),
+            },
+        )
+        previous = mutation.previous(conn)
+        if previous is not None:
+            return Resolution.model_validate(previous)
+        current = execution_row(conn, execution_id, lock=True)
+        if current["revision"] != expected:
+            raise Problem(409, "stale_revision", "Execution revision changed.")
+        identifier = conn.execute(
+            text(
+                "SELECT agentops.reconcile_invocation(:id,:invocation,:outcome,:reason)"
+            ),
+            {
+                "id": execution_id,
+                "invocation": invocation_id,
+                "outcome": body.outcome,
+                "reason": redact(body.reason),
+            },
+        ).scalar_one()
+        if not isinstance(identifier, UUID):
+            raise Problem(
+                409,
+                "invocation_not_reconcilable",
+                "Invocation has no unresolved outcome.",
+            )
+        if current["state"] == "NEEDS_RECONCILIATION":
+            row = (
+                conn.execute(
+                    text(
+                        """
+                  UPDATE agentops.executions SET state='FAILED',revision=revision+1,
+                    updated_at=clock_timestamp() WHERE id=:id
+                  RETURNING
+                """
+                        + COLUMNS
+                    ),
+                    {"id": execution_id},
+                )
+                .mappings()
+                .one()
+            )
+            persist_state_event(conn, Execution.model_validate(dict(row)))
+        record_execution_event(
+            conn,
+            team=team,
+            execution=execution_id,
+            kind="tool.reconciled",
+            payload={"invocation_id": str(invocation_id), "outcome": body.outcome},
+        )
+        append_audit(
+            conn,
+            action="tool.reconcile",
+            resource_type="invocation",
+            resource_id=invocation_id,
+            execution_id=execution_id,
+            trace_id=current["trace_id"],
+            outcome=body.outcome,
+        )
+        result = Resolution(
+            id=identifier,
+            invocation_id=invocation_id,
+            execution_id=execution_id,
+            outcome=body.outcome,
+        )
+        mutation.save(conn, invocation_id, result)
         return result
 
 

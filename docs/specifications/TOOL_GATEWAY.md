@@ -36,3 +36,18 @@ arguments stay out of Temporal history. The local resource resolver accepts
 only the synthetic account and registered fixture aliases. Existing
 unprocessed proposals without ciphertext are denied. Dispatch depends on
 AO-014 and AO-015.
+
+AO-015 rechecks the immutable digest, current configuration, OPA decision,
+budget, and independent approval under the execution lock. The same
+transaction consumes the approval, commits a leased dispatch claim, and
+appends the audit event. Only then does the fixed fake adapter run. Retries
+read the existing journal. An expired claim becomes UNKNOWN, including
+when a process failed after committing the claim and before reaching the
+adapter. The gateway sweeps abandoned claims after restart.
+
+There is a small interval between the committed claim and the external
+call. Cancellation or revocation during that interval cannot undo the
+claim, and the gateway records the actual outcome when available. An
+authorized administrator can append confirmed evidence to an UNKNOWN
+invocation and close the execution. The invocation remains UNKNOWN in
+the dispatch journal and cannot make another provider call.

@@ -330,6 +330,10 @@ class Activities:
             result["state"], result["id"], result["expires_at"], seconds
         )
 
+    @activity.defn(name="dispatch_tool")
+    def dispatch_tool(self, turn: Turn) -> str:
+        return self.gateway_request(turn, "/dispatch")["state"]
+
     @activity.defn(name="finish_execution")
     def finish(self, outcome: Finish) -> str:
         if outcome.state not in TERMINAL:
@@ -340,7 +344,20 @@ class Activities:
             if run["state"] in TERMINAL:
                 current: str = run["state"]
                 return current
+            if run["state"] == "NEEDS_RECONCILIATION":
+                return "NEEDS_RECONCILIATION"
             state, reason, result = outcome.state, outcome.reason, None
+            if (
+                reason in {"dispatch_unavailable", "dispatch_outcome_unknown"}
+                and conn.execute(
+                    text("""
+                  SELECT EXISTS (SELECT FROM agentops.tool_invocations
+                    WHERE execution_id=:id AND state IN ('UNKNOWN','DISPATCHING'))
+                """),
+                    {"id": execution},
+                ).scalar_one()
+            ):
+                return transition(conn, run, "NEEDS_RECONCILIATION", reason)
             if state == "SUCCEEDED":
                 if remaining(run, Limits.model_validate(run["limits"])) <= 0:
                     state, reason = "TIMED_OUT", "execution_deadline"

@@ -15,6 +15,7 @@ Base `/api/v1`, JSON UTF-8, OIDC browser session via BFF secure HttpOnly SameSit
 | GET /executions/{id} | none | Execution + summary | viewer |
 | GET /executions/{id}/events | Last-Event-ID | SSE | viewer |
 | POST /executions/{id}/cancel | reason | 202 Execution | operator (own) or admin |
+| POST /executions/{id}/invocations/{invocation}/reconcile | outcome, reason, If-Match | 201 immutable reconciliation receipt | admin |
 | GET /tools | team_id | approved ToolVersion list | viewer |
 | GET /policies | team_id | policy versions | auditor/admin |
 | POST /policies | team_id,slug,rules | 201 draft/version | admin |
@@ -71,4 +72,9 @@ journal state. Unknown or inaccessible proposals return 404.
 the approval's ID, persisted state, and expiry through the same worker
 authentication mechanism. Human approval writes use the BFF session,
 CSRF, idempotency key, and expected revision.
+
+`POST /internal/invocations/{team}/{execution}/{ordinal}/dispatch` claims
+the invocation or returns its existing journal state. The same proof
+mechanism authenticates the worker. Timeline event types now include
+`tool.dispatch` and `tool.reconciled` with references and status only.
 `POST /internal/turns/{id}/model` runner scoped token, message refs, model request; proxy loads configuration server-side, returns typed response. `POST /internal/turns/{id}/result` runner submits decision with turn nonce; one committed result per turn. `GET /internal/turns/{id}/context` returns bounded redacted task/context. `POST /internal/invocations` worker proposes stable ordinal and args; `POST /internal/invocations/{id}/dispatch` worker requests dispatch; gateway independently loads exact authorized state. `GET /internal/invocations/{id}` worker status; `POST /internal/invocations/{id}/reconcile` admin-mediated via control API (no external repeat). No public route for internal APIs. Publish OpenAPI 3.1 in implementation, generate TS client, validate schema compatibility in CI. Health `/livez` process; `/readyz` dependency readiness; neither exposes secrets.

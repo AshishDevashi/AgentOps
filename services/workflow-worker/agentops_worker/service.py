@@ -112,6 +112,7 @@ def build_worker(
             activities.deny,
             activities.authorize_tool,
             activities.poll_approval,
+            activities.dispatch_tool,
             activities.finish,
         ],
         activity_executor=executor,

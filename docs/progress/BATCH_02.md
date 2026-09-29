@@ -14,3 +14,6 @@ credentials.
 - AO-014 implemented and locally verified. The gateway binds each approval
   to one digest. The Control API enforces independent decisions and durable
   replay. Temporal resumes after a decision even if the worker restarted.
+- AO-015 implemented and locally verified. Dispatch consumes approvals in
+  the leased claim transaction. Expired and ambiguous outcomes require
+  human reconciliation. Provider calls are never repeated for such records.

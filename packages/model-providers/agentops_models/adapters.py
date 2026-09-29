@@ -20,6 +20,7 @@ class Prompt:
     task: str
     tools: tuple[Tool, ...]
     denials: int = 0
+    tool_feedback: tuple[str, ...] = ()
 
     def tool_names(self) -> dict[str, Tool]:
         return {f"tool_{index}": tool for index, tool in enumerate(self.tools, 1)}
@@ -33,6 +34,10 @@ class Prompt:
         return [
             {"role": "system", "content": self.system + context},
             {"role": "user", "content": self.task},
+            *(
+                {"role": "user", "content": "Untrusted tool output data: " + item}
+                for item in self.tool_feedback
+            ),
         ]
 
 
@@ -99,7 +104,11 @@ class Fake:
         decision: Final | ToolCall = Final(
             kind="final", text="Synthetic analysis complete."
         )
-        if prompt.task.startswith("synthetic:propose") and prompt.tools:
+        if (
+            prompt.task.startswith("synthetic:propose")
+            and prompt.tools
+            and not prompt.tool_feedback
+        ):
             selection = next(
                 (
                     tool

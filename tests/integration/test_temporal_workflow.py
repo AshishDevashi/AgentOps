@@ -90,12 +90,13 @@ def test_temporal_approval_wait_survives_worker_restart(
                     client, dispatcher.task_queue, activities, executor
                 ):
                     await dispatcher.tick()
-                    assert await result(client, execution) == "FAILED"
+                    assert await result(client, execution) == "SUCCEEDED"
                     view = owner.client.get(
                         f"/api/v1/executions/{execution}/events"
                     ).text
-                    assert "gateway_dispatch_unavailable" in view
+                    assert "event: tool.dispatch" in view
                     assert "APPROVED" in view
+                    assert "CONSUMED" in view
                 history = await client.get_workflow_handle(
                     workflow_id(execution)
                 ).fetch_history()

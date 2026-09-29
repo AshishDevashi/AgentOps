@@ -61,12 +61,29 @@ def complete(
             raise HTTPException(503, "Published tool schema is unavailable.")
         denials = conn.execute(
             text(
-                "SELECT count(*) FROM agentops.turn_results WHERE execution_id=:id "
-                "AND turn<:turn AND safe_result->>'kind'='tool_call'"
+                "SELECT count(*) FROM agentops.turn_results r "
+                "LEFT JOIN agentops.tool_invocations i ON i.execution_id=r.execution_id "
+                "AND i.team_id=r.team_id AND i.ordinal=r.turn "
+                "WHERE r.execution_id=:id AND r.turn<:turn "
+                "AND r.safe_result->>'kind'='tool_call' AND coalesce(i.state,'DENIED')='DENIED'"
             ),
             {"id": session["execution_id"], "turn": session["turn"]},
         ).scalar_one()
-        prompt = Prompt(manifest.spec.instructions, run.task_redacted, tools, denials)
+        outcome = conn.execute(
+            text("""
+              SELECT outcome_redacted->'data' AS data FROM agentops.tool_invocations
+              WHERE execution_id=:id AND ordinal<:turn AND state='SUCCEEDED'
+              ORDER BY ordinal DESC LIMIT 2
+            """),
+            {"id": session["execution_id"], "turn": session["turn"]},
+        ).scalars()
+        context_items = tuple(
+            json.dumps(item, ensure_ascii=True, allow_nan=False) for item in outcome
+        )
+        feedback = tuple(item for item in reversed(context_items) if len(item) <= 4096)
+        prompt = Prompt(
+            manifest.spec.instructions, run.task_redacted, tools, denials, feedback
+        )
         body_size = (
             len(
                 json.dumps(

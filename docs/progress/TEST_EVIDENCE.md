@@ -103,3 +103,17 @@ PASS `make db-test` (5 tests in 6.74 s), `make workflow-test` (1 test in
   disabled at this ticket boundary.
 - PASS `make gateway-test` (2 tests in 11.06 s), `make db-test`
   (5 tests in 6.64 s), and Ruff and strict mypy.
+
+## AO-015
+
+- PASS `make dispatch-test`. Two tests passed in 12.61 s using PostgreSQL and
+  OPA. Concurrent duplicate delivery caused one adapter call. Rejection and
+  approver revocation blocked dispatch. Simulated failures after the claim,
+  during the request, and after the provider response preserved UNKNOWN
+  outcomes without repeat calls. Verified administrator-only reconciliation
+  and exact replay.
+- PASS `make workflow-test`. Two tests passed in 38.03 s, including approved
+  dispatch after a worker restart and an invocation result on the timeline.
+- PASS `make lint typecheck test` (53 non-Docker tests) and `git diff --check`.
+  Initial runs exposed the existing timeline event allowlist. Migration
+  0013 adds the two event types, and the regression then passed.

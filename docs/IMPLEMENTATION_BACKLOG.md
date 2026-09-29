@@ -105,7 +105,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Claim, execute fake adapter, classify unknown, no blind retry.
 - Acceptance: Crash injection before/after call; no duplicate writes.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-015).
 
 ## AO-016 — AWS tool adapters
 - Dependencies: 015
