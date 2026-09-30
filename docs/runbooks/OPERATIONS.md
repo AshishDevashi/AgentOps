@@ -125,3 +125,14 @@ process recovery, tool bounds, and cancellation with disposable services.
 Confirm account/region, quota, model access, budget and sandbox tags. Bootstrap remote state; run fmt/validate/plan, review IAM/network/cost, manual apply via approved environment; run migrations then smoke tests. Deploy digest, verify readiness, audit and traces. Roll back app to prior compatible digest; DB restore or forward fix, never blindly downgrade migrations. Destroy staging after approval and check residual charges.
 ## Incident response
 Disable affected agent/profile, revoke runner sessions, stop new dispatch, cancel active runs, preserve audit/CloudTrail, rotate secrets if exposure suspected. Do not delete evidence. Identify execution and trace, inspect gateway/OPA and AWS request IDs. UNKNOWN write: freeze invocation, check CloudTrail/resource state, document independent reconciliation; no automatic replay. OPA outage: keep writes blocked, restore pinned bundle, verify deny tests before resuming. DB outage: reject dispatch, restore from backup if needed, reconcile outbox and Temporal state before resuming. Provider outage: pause new runs, enforce budget and retry bounds. Backup restore quarterly proposed: restore isolated DB, validate counts/checkpoints, measure RPO/RTO; never restore over live DB without plan.
+
+## Local observability
+
+Set a synthetic `AGENTOPS_GRAFANA_PASSWORD` in the local environment and
+run `make telemetry-up`. Enable export in the Control API, worker, and
+gateway terminals with `AGENTOPS_OTLP_ORIGIN=http://127.0.0.1:14318`.
+The fixed runner inherits the collector origin and trace parent. Open
+Grafana at `http://127.0.0.1:3000` and sign in as `local-observer`.
+Keep that password available when running `make telemetry-down`.
+`make telemetry-test` exercises all three export pipelines with
+disposable services on ephemeral loopback ports.

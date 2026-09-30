@@ -1,0 +1,57 @@
+services:
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
+    command: ["--config=/etc/agentops-collector.yaml"]
+    volumes:
+      - ./observability/collector.yaml:/etc/agentops-collector.yaml:ro
+    ports:
+      - "127.0.0.1:${AGENTOPS_OTLP_PORT:-14318}:4318"
+    networks: [telemetry, telemetry-loopback]
+    mem_limit: 384m
+  prometheus:
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    volumes:
+      - ./observability/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alerts.yaml:/etc/prometheus/agentops-alerts.yaml:ro
+    networks: [telemetry]
+    mem_limit: 256m
+  alertmanager:
+    image: prom/alertmanager:v0.32.0@sha256:58e117eabccebbff04e6643a3432d6315a2cc3a8c24ab5849bc628886bf08857
+    volumes:
+      - ./observability/alertmanager.yaml:/etc/alertmanager/alertmanager.yml:ro
+    networks: [telemetry]
+    mem_limit: 96m
+  tempo:
+    image: grafana/tempo:2.10.10@sha256:12b0820f13ffa10ce956b6e9acc3b03f3cffded99109be6cc09d106fe56e5d38
+    command: ["-config.file=/etc/agentops-tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/agentops-tempo.yaml:ro
+    networks: [telemetry]
+    mem_limit: 384m
+  loki:
+    image: grafana/loki:3.7.8@sha256:1107dd5274e0ada47e42472b7a7e71f3b2a2fe878878108f3e2f9e51528f0193
+    command: ["-config.file=/etc/agentops-loki.yaml"]
+    volumes:
+      - ./observability/loki.yaml:/etc/agentops-loki.yaml:ro
+    networks: [telemetry]
+    mem_limit: 384m
+  grafana:
+    image: grafana/grafana:13.3.0@sha256:488984b716c0862639f91a698adbe2862677a5a07bad42da5f03f3030883b205
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SECURITY_ADMIN_USER: local-observer
+      GF_SECURITY_ADMIN_PASSWORD: ${AGENTOPS_GRAFANA_PASSWORD:?Set a synthetic local Grafana password}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports:
+      - "127.0.0.1:${AGENTOPS_GRAFANA_PORT:-3000}:3000"
+    networks: [telemetry, telemetry-loopback]
+    mem_limit: 512m
+networks:
+  telemetry:
+    internal: true
+  telemetry-loopback:

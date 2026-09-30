@@ -13,9 +13,13 @@ import pytest
 from agentops_domain.opa import Evaluator
 from agentops_gateway.api import create_app
 from agentops_gateway.invocations import InvocationSettings
+from agentops_telemetry import runtime
 from agentops_worker.activities import Activities, default_launcher
 from agentops_worker.service import Dispatch, build_worker, connect_local
 from agentops_worker.workflow import workflow_id
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from sqlalchemy import text
 from temporalio.client import Client
 
@@ -33,7 +37,12 @@ pytestmark = pytest.mark.integration
 
 def test_temporal_approval_wait_survives_worker_restart(
     workflow_database: tuple[Database, str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    trace_exporter = InMemorySpanExporter()
+    trace_provider = TracerProvider(shutdown_on_exit=False)
+    trace_provider.add_span_processor(SimpleSpanProcessor(trace_exporter))
+    monkeypatch.setattr(runtime, "TRACER", trace_provider.get_tracer("workflow-test"))
     database, address, namespace = workflow_database
     database.compose.run("up", "-d", "--wait", "--wait-timeout", "90", "opa")
     opa = database.compose.run("port", "opa", "8181", capture=True).stdout.strip()
@@ -101,8 +110,34 @@ def test_temporal_approval_wait_survives_worker_restart(
                     workflow_id(execution)
                 ).fetch_history()
                 assert "Synthetic independent review" not in history.to_json()
+                record = owner.client.get(f"/api/v1/executions/{execution}").json()
+                expected = int(record["trace_id"], 16)
+                spans = trace_exporter.get_finished_spans()
+                assert any(
+                    span.context and span.context.trace_id == expected
+                    for span in spans
+                    if span.name == "control.http"
+                )
+                for name in (
+                    "temporal.outbox_delivery",
+                    "worker.agent_turn",
+                    "worker.gateway",
+                ):
+                    assert any(
+                        any(link.context.trace_id == expected for link in span.links)
+                        for span in spans
+                        if span.name == name
+                    ), name
+                assert any(span.name == "gateway.tool" for span in spans)
+                assert any(span.name == "model.request" for span in spans)
+                assert all(
+                    "Synthetic independent review" not in str(span.attributes)
+                    for span in spans
+                )
+                assert all("SELECT " not in str(span.attributes) for span in spans)
 
         asyncio.run(scenario())
+    trace_provider.shutdown()
 
 
 @pytest.fixture(scope="module")

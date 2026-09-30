@@ -1,0 +1,83 @@
+{
+  "uid": "agentops-overview",
+  "title": "Platform overview",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Executions by state",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "agentops-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(state) (rate(agentops_executions_total[5m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "agentops-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Active executions",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "agentops-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(agentops_active_executions)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "agentops-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "API 5xx rate",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "agentops-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(agentops_http_requests_total{status=\"5xx\"}[5m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "agentops-prometheus"
+          }
+        }
+      ]
+    }
+  ]
+}

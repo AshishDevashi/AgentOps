@@ -20,3 +20,6 @@ credentials.
 - AO-016 implemented and locally verified with AWS SDK stubs. The fixed
   adapters use short-lived, resource-scoped sessions. Real IAM and AWS
   validation remain an AO-026 gate.
+- AO-017 implemented and locally verified. The worker links execution
+  traces, application metrics use bounded labels, and Grafana provisions
+  seven dashboards over Prometheus, Tempo, and Loki.

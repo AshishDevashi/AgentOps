@@ -16,6 +16,7 @@ from agentops_domain.execution import redact
 from agentops_domain.manifest import Slug, StrictModel
 from agentops_domain.policy import Resource
 from agentops_domain.tools import JSON, ValidatedCall, validate_call, validate_result
+from agentops_telemetry.runtime import operation
 from pydantic import Field, StringConstraints, model_validator
 
 Account = Annotated[str, StringConstraints(pattern=r"^\d{12}$")]
@@ -230,7 +231,10 @@ class AWSAdapter:
         sdk_errors = import_module("botocore.exceptions")
         credentials: dict[str, str] = {}
         try:
-            with self.client("sts", profile.region, {}) as sts:
+            with (
+                operation("aws.sts", execution=scope.execution),
+                self.client("sts", profile.region, {}) as sts,
+            ):
                 reply = sts.assume_role(
                     RoleArn=profile.role_arn,
                     RoleSessionName=f"agentops-{scope.execution.hex}",
@@ -326,7 +330,10 @@ class AWSAdapter:
 
     def execute(self, scope: Scope, call: ValidatedCall) -> AWSResult:
         profile = self.scoped(scope, call)
-        with self.credentials(scope, profile, call) as credentials:
+        with (
+            operation("aws.tool", execution=scope.execution),
+            self.credentials(scope, profile, call) as credentials,
+        ):
             data, identifier = self.perform(profile, credentials, call)
         validate_result(call.tool, data)
         return AWSResult(data, identifier)

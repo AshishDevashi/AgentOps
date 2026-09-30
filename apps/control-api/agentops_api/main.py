@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from uuid import uuid4
 
 from agentops_domain.opa import Evaluator
+from agentops_telemetry.runtime import configure, count, event, operation, trace_headers
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy import Engine
@@ -16,6 +17,7 @@ from agentops_api.ingress import BoundedRequests
 from agentops_api.oidc import OIDC, Settings
 from agentops_api.problems import Problem, problem_response
 from database.connection import postgres_engine
+from database.telemetry import register_gauges
 
 LOG = logging.getLogger("agentops.control")
 
@@ -45,6 +47,7 @@ def create_app(
     app.include_router(tools.router)
     app.include_router(policies.router)
     app.state.policy_evaluator = Evaluator(opa_endpoint)
+    app.add_middleware(BoundedRequests)
 
     @app.middleware("http")
     async def correlate(
@@ -53,7 +56,21 @@ def create_app(
         request.state.request_id = (
             getattr(request.state, "request_id", None) or uuid4().hex
         )
-        result = await call_next(request)
+        with operation("control.http", request_id=request.state.request_id) as span:
+            context = span.get_span_context()
+            request.state.trace_id = (
+                f"{context.trace_id:032x}"
+                if context.is_valid
+                else request.state.request_id
+            )
+            request.state.trace_parent = trace_headers().get("traceparent")
+            result = await call_next(request)
+            span.set_attribute("http.response.status_code", result.status_code)
+            route = getattr(request.scope.get("route"), "path", None)
+            if isinstance(route, str):
+                span.set_attribute("http.route", route)
+            count("http_requests", status=f"{result.status_code // 100}xx")
+            event("http.response", request_id=request.state.request_id)
         result.headers["X-Request-ID"] = request.state.request_id
         result.headers["Cache-Control"] = "no-store"
         return result
@@ -94,12 +111,14 @@ def create_app(
             conn.exec_driver_sql("SELECT 1 FROM agentops.web_sessions LIMIT 0")
         return {"status": "ready"}
 
-    app.add_middleware(BoundedRequests)
     return app
 
 
 def from_environment() -> FastAPI:
     audit_dsn = os.environ.get("AGENTOPS_AUDIT_READER_DSN")
+    engine = postgres_engine(os.environ["AGENTOPS_CONTROL_DSN"])
+    if configure("agentops-control"):
+        register_gauges(engine)
     return create_app(
         settings=Settings(
             issuer=os.environ["AGENTOPS_OIDC_ISSUER"],
@@ -108,7 +127,7 @@ def from_environment() -> FastAPI:
             signing_key=bytes.fromhex(os.environ["AGENTOPS_BFF_SIGNING_KEY"]),
             client_secret=os.environ.get("AGENTOPS_OIDC_CLIENT_SECRET"),
         ),
-        engine=postgres_engine(os.environ["AGENTOPS_CONTROL_DSN"]),
+        engine=engine,
         opa_endpoint=os.environ.get("AGENTOPS_OPA_ORIGIN"),
         audit_reader=postgres_engine(audit_dsn) if audit_dsn else None,
     )

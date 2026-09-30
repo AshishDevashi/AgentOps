@@ -11,6 +11,7 @@ from agentops_domain.execution import TERMINAL, redact
 from agentops_domain.manifest import Limits
 from agentops_domain.runner import local_gateway_origin
 from agentops_domain.workload import authorize_request
+from agentops_telemetry.runtime import duration, operation, trace_headers
 from sqlalchemy import Connection, Engine, RowMapping, text
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
@@ -36,7 +37,7 @@ def read_run(conn: Connection, team: UUID, execution: UUID) -> RowMapping:
     return (
         conn.execute(
             text("""
-      SELECT e.id,e.team_id,e.state,e.limits,e.trace_id,e.deadline_at,e.started_at,
+      SELECT e.id,e.team_id,e.state,e.limits,e.trace_id,e.trace_parent,e.deadline_at,e.started_at,
         e.waiting_since,e.approval_wait_seconds,
         a.enabled AND p.enabled AND env.enabled AND e.policy_epoch=policy.epoch
         AND e.policy_version_id=policy.active_version_id AND EXISTS (
@@ -81,6 +82,11 @@ def transition(
         {"id": run["id"], "team": run["team_id"], "state": state, "result": result},
     ).scalar_one()
     if state in TERMINAL:
+        if isinstance(started := run["started_at"], datetime):
+            duration(
+                "execution_duration_seconds",
+                (datetime.now(UTC) - started).total_seconds(),
+            )
         conn.execute(
             text(
                 "UPDATE agentops.runtime_sessions SET revoked_at=statement_timestamp() "
@@ -208,7 +214,10 @@ class Activities:
             lifetime=min(30, int(seconds) + 2),
         )
         try:
-            self.launch(self.origin, token, seconds)
+            with operation(
+                "worker.agent_turn", execution=execution, link_to=run["trace_parent"]
+            ):
+                self.launch(self.origin, token, seconds)
         except (ValueError, TimeoutError, RuntimeError):
             revoke(self.engine, team, token.id)
             raise ApplicationError("runner_failed", type="runner_failed") from None
@@ -292,14 +301,23 @@ class Activities:
             )
         team, execution = ids(turn.ref)
         target = f"/internal/invocations/{team}/{execution}/{turn.ordinal}{path}"
+        with transaction(self.engine, team_id=team) as conn:
+            linked = conn.execute(
+                text("SELECT trace_parent FROM agentops.executions WHERE id=:id"),
+                {"id": execution},
+            ).scalar_one_or_none()
         try:
-            with httpx.Client(timeout=6, trust_env=False) as client:
+            with (
+                operation("worker.gateway", execution=execution, link_to=linked),
+                httpx.Client(timeout=6, trust_env=False) as client,
+            ):
                 response = client.post(
                     self.origin + target,
                     headers={
+                        **trace_headers(),
                         "Authorization": authorize_request(
                             self.worker_key, "POST", target
-                        )
+                        ),
                     },
                 )
                 response.raise_for_status()

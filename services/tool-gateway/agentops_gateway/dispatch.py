@@ -3,12 +3,14 @@
 import json
 import re
 from dataclasses import dataclass
+from time import monotonic
 from typing import Protocol
 from uuid import UUID
 
 from agentops_domain.execution import redact
 from agentops_domain.manifest import Limits
 from agentops_domain.tools import JSON, ValidatedCall, validate_call, validate_result
+from agentops_telemetry.runtime import count, duration, operation
 from cryptography.exceptions import InvalidTag
 from sqlalchemy import Connection, Engine, RowMapping, text
 
@@ -265,12 +267,16 @@ class Dispatcher:
         claim = self._claim(proposal)
         if not isinstance(claim, Claim):
             return claim
+        started = monotonic()
+        tool = claim.call.tool.name
         try:
-            result: Result = (
-                self.adapter.execute(proposal.id, claim.call)
-                if self.settings.aws is None
-                else self.settings.aws.execute(claim.scope, claim.call)
-            )
+            with operation("gateway.tool", execution=proposal.execution) as span:
+                span.set_attribute("agentops.tool", tool)
+                result: Result = (
+                    self.adapter.execute(proposal.id, claim.call)
+                    if self.settings.aws is None
+                    else self.settings.aws.execute(claim.scope, claim.call)
+                )
             validate_result(claim.call.tool, result.data)
             cleaned = sanitized(result.data)
             if not isinstance(cleaned, dict) or not re.fullmatch(
@@ -279,12 +285,18 @@ class Dispatcher:
                 raise ValueError("Adapter response is unavailable.")
             validate_result(claim.call.tool, cleaned)
         except (RuntimeError, OSError, ValueError, TypeError):
-            return self._finish(proposal, "UNKNOWN", None)
-        return self._finish(
+            state = self._finish(proposal, "UNKNOWN", None)
+            count("tool_calls", tool=tool, outcome=state.lower())
+            return state
+        finally:
+            duration("tool_call_duration_seconds", monotonic() - started, tool=tool)
+        state = self._finish(
             proposal,
             "SUCCEEDED",
             {"data": cleaned, "request_id": result.provider_request_id},
         )
+        count("tool_calls", tool=tool, outcome=state.lower())
+        return state
 
     def expire(self) -> None:
         with transaction(self.engine) as conn:

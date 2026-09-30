@@ -7,12 +7,14 @@ from uuid import UUID
 from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
+from database.telemetry import attach
+
 
 def postgres_engine(dsn: str, *, pool_size: int = 5, max_overflow: int = 0) -> Engine:
     url = make_url(dsn)
     if url.drivername != "postgresql+psycopg" or url.database != "agentops":
         raise ValueError("Expected a psycopg PostgreSQL URL for the AgentOps database.")
-    return create_engine(
+    engine = create_engine(
         url,
         pool_size=pool_size,
         max_overflow=max_overflow,
@@ -24,6 +26,8 @@ def postgres_engine(dsn: str, *, pool_size: int = 5, max_overflow: int = 0) -> E
             "options": "-c timezone=UTC -c statement_timeout=10000 -c idle_in_transaction_session_timeout=15000",
         },
     )
+    attach(engine)
+    return engine
 
 
 def set_scope(

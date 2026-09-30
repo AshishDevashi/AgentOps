@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
+from agentops_telemetry.runtime import count, operation, trace_headers
 from pydantic import ValidationError
 
 from agentops_domain.policy import ENGINE, Decision, PolicyVerdict, Rules
@@ -40,13 +41,17 @@ class Evaluator:
             "context": context,
         }
         try:
-            with httpx.Client(
-                timeout=2, trust_env=False, transport=self.transport
-            ) as client:
+            with (
+                operation("policy.evaluate"),
+                httpx.Client(
+                    timeout=2, trust_env=False, transport=self.transport
+                ) as client,
+            ):
                 with client.stream(
                     "POST",
                     self.endpoint + "/v1/data/agentops/policy_v1/evaluation",
                     json={"input": payload},
+                    headers=trace_headers(),
                 ) as response:
                     response.raise_for_status()
                     content = bytearray()
@@ -74,10 +79,13 @@ class Evaluator:
         self, rules: Rules, version: UUID, epoch: int, team: UUID, context: JSON
     ) -> Decision:
         try:
-            return self.decision(rules, version, epoch, team, context)
+            decision = self.decision(rules, version, epoch, team, context)
         except PolicyUnavailable:
-            return Decision(
+            count("policy_unavailable")
+            decision = Decision(
                 decision="deny",
                 reason_codes=["policy_unavailable"],
                 policy_version=str(version),
             )
+        count("policy_decisions", decision=decision.decision)
+        return decision

@@ -1,0 +1,24 @@
+groups:
+  - name: agentops
+    rules:
+      - alert: AgentOpsServerErrors
+        expr: sum(rate(agentops_http_requests_total{status="5xx"}[5m])) / sum(rate(agentops_http_requests_total[5m])) > 0.05 and sum(increase(agentops_http_requests_total[5m])) >= 20
+        for: 5m
+        labels: {severity: warning}
+      - alert: AgentOpsOutboxDelayed
+        expr: max(agentops_outbox_lag_seconds) > 60
+        for: 5m
+        labels: {severity: warning}
+      - alert: AgentOpsDispatchUncertain
+        expr: max(agentops_unknown_invocations) > 0
+        labels: {severity: critical}
+      - alert: AgentOpsPolicyUnavailable
+        expr: sum(increase(agentops_policy_unavailable_total[1m])) > 0
+        for: 1m
+        labels: {severity: warning}
+      - alert: AgentOpsApprovalsExpiring
+        expr: max(agentops_approvals_expiring) > 0
+        labels: {severity: warning}
+      - alert: AgentOpsBudgetExhausted
+        expr: sum(increase(agentops_budget_exhaustions_total[5m])) > 0
+        labels: {severity: warning}

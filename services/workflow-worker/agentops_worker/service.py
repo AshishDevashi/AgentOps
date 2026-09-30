@@ -10,6 +10,7 @@ from uuid import UUID
 
 from agentops_domain.execution import TERMINAL
 from agentops_domain.workload import deployment_key
+from agentops_telemetry.runtime import configure, event, operation
 from sqlalchemy import Engine, text
 from temporalio.api.workflowservice.v1 import RegisterNamespaceRequest
 from temporalio.client import Client
@@ -41,14 +42,22 @@ class Dispatch:
         elif lease.payload != {"execution_id": str(lease.aggregate_id)}:
             raise ValueError("Unexpected outbox payload.")
         with transaction(self.engine, team_id=lease.team_id) as conn:
-            state = conn.execute(
+            row = conn.execute(
                 text(
-                    "SELECT state FROM agentops.executions WHERE id=:id AND team_id=:team"
+                    "SELECT state,trace_parent FROM agentops.executions WHERE id=:id AND team_id=:team"
                 ),
                 {"id": lease.aggregate_id, "team": lease.team_id},
-            ).scalar_one()
-        if state in TERMINAL:
+            ).one()
+        if row.state in TERMINAL:
             return
+        with operation(
+            "temporal.outbox_delivery",
+            execution=lease.aggregate_id,
+            link_to=row.trace_parent,
+        ):
+            await self.deliver(lease, approval_id)
+
+    async def deliver(self, lease: Lease, approval_id: str | None) -> None:
         ref = ExecutionRef(str(lease.team_id), str(lease.aggregate_id))
         name = workflow_id(ref.execution_id)
         if lease.kind == "execution.start":
@@ -87,6 +96,7 @@ class Dispatch:
                 success = True
             except (RPCError, ValueError, TimeoutError):
                 LOG.warning("outbox_delivery_failed event_id=%s", item.id)
+                event("outbox.delivery_failed", execution=item.aggregate_id)
             with transaction(self.engine, team_id=item.team_id) as conn:
                 finish(conn, item, success=success)
 
@@ -131,6 +141,7 @@ async def connect_local(address: str, namespace: str) -> Client:
 
 
 async def main() -> None:
+    configure("agentops-worker")
     namespace = os.environ.get("AGENTOPS_TEMPORAL_NAMESPACE", "agentops-local")
     queue = os.environ.get("AGENTOPS_TEMPORAL_TASK_QUEUE", "agentops-local")
     engine = postgres_engine(os.environ["AGENTOPS_WORKER_DSN"])

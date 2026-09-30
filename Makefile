@@ -39,13 +39,20 @@ compose-config:
 	docker compose --file compose.yaml --env-file .env.example config --quiet
 
 db-upgrade:
-	$(PY_RUN) alembic upgrade head
+	PYTHONPATH=.:packages/domain-models:packages/telemetry $(PY_RUN) alembic upgrade head
 
 db-seed-identity:
-	$(PY_RUN) python -m scripts.seed_local_identity
+	PYTHONPATH=.:packages/domain-models:packages/telemetry $(PY_RUN) python -m scripts.seed_local_identity
+
+.PHONY: telemetry-up telemetry-down telemetry-test
+telemetry-up telemetry-down: check-config
+	$(PY_RUN) python -m scripts.local_observability $@
+
+telemetry-test: check-config
+	$(PY_RUN) pytest tests/security/test_telemetry.py tests/integration/test_observability.py
 
 api:
-	PYTHONPATH=.:packages/domain-models $(PY_RUN) uvicorn --app-dir apps/control-api agentops_api.main:from_environment --factory --host 127.0.0.1 --port 8090 --no-access-log --ssl-certfile "$$(printenv AGENTOPS_TLS_CERT)" --ssl-keyfile "$$(printenv AGENTOPS_TLS_KEY)"
+	PYTHONPATH=.:packages/domain-models:packages/telemetry $(PY_RUN) uvicorn --app-dir apps/control-api agentops_api.main:from_environment --factory --host 127.0.0.1 --port 8090 --no-access-log --ssl-certfile "$$(printenv AGENTOPS_TLS_CERT)" --ssl-keyfile "$$(printenv AGENTOPS_TLS_KEY)"
 
 registry-test: check-config
 	$(PY_RUN) pytest tests/security/test_manifest.py tests/integration/test_registry.py
@@ -70,7 +77,7 @@ execution-test: check-config
 	$(PY_RUN) pytest tests/integration/test_execution_api.py
 
 gateway:
-	PYTHONPATH=.:packages/domain-models:packages/model-providers $(PY_RUN) uvicorn --app-dir services/tool-gateway agentops_gateway.api:from_environment --factory --host 127.0.0.1 --port 8091 --no-access-log
+	PYTHONPATH=.:packages/domain-models:packages/telemetry:packages/model-providers $(PY_RUN) uvicorn --app-dir services/tool-gateway agentops_gateway.api:from_environment --factory --host 127.0.0.1 --port 8091 --no-access-log
 
 gateway-test: check-config
 	$(PY_RUN) pytest tests/security/test_worker_proof.py tests/integration/test_gateway_invocation.py
@@ -91,7 +98,7 @@ model-test: check-config
 	$(PY_RUN) pytest tests/security/test_model_adapters.py tests/integration/test_model_budget.py tests/integration/test_runner_identity.py
 
 worker:
-	PYTHONPATH=packages/domain-models:services/workflow-worker $(PY_RUN) python -m agentops_worker.service
+	PYTHONPATH=packages/domain-models:packages/telemetry:services/workflow-worker $(PY_RUN) python -m agentops_worker.service
 
 workflow-test: check-config
 	$(PY_RUN) pytest tests/integration/test_temporal_workflow.py

@@ -3,9 +3,10 @@
 import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
+from time import monotonic
 from uuid import UUID
 
-from agentops_domain.manifest import Limits, Manifest
+from agentops_domain.manifest import Limits, Manifest, StrictModel
 from agentops_domain.runner import Final, ToolCall
 from agentops_domain.tools import CATALOG, ToolValidationError, validate_call
 from agentops_models.adapters import (
@@ -16,7 +17,9 @@ from agentops_models.adapters import (
     ProviderUnavailable,
     Usage,
 )
+from agentops_telemetry.runtime import count, duration, operation
 from fastapi import HTTPException
+from pydantic import Field
 from sqlalchemy import Engine, text
 
 from agentops_gateway.auth import authorize
@@ -24,6 +27,18 @@ from database.connection import transaction
 from database.events import append_audit
 
 Registry = Mapping[tuple[str, str], Provider]
+
+
+class Price(StrictModel):
+    input_microusd_per_million: int = Field(ge=0, le=1_000_000_000)
+    output_microusd_per_million: int = Field(ge=0, le=1_000_000_000)
+
+    def estimate(self, charge: Usage) -> int:
+        numerator = (
+            charge.input_tokens * self.input_microusd_per_million
+            + charge.output_tokens * self.output_microusd_per_million
+        )
+        return (numerator + 999_999) // 1_000_000
 
 
 def local_models() -> Registry:
@@ -35,6 +50,7 @@ def complete(
     registry: Registry,
     turn: UUID,
     hashed: bytes,
+    prices: Mapping[str, Price] | None = None,
 ) -> Final | ToolCall:
     with transaction(engine) as conn:
         session = authorize(conn, turn, hashed)
@@ -108,6 +124,7 @@ def complete(
             {"id": turn, "hash": hashed, "input": body_size},
         ).one_or_none()
         if reservation is None:
+            count("budget_exhaustions")
             raise HTTPException(429, "Model attempt or token budget exhausted.")
         append_audit(
             conn,
@@ -119,15 +136,26 @@ def complete(
         )
 
     status, usage, decision = "unknown", None, None
+    started = monotonic()
     try:
         remaining = min(
             seconds, (session["expires_at"] - datetime.now(UTC)).total_seconds()
         )
         if remaining <= 0:
             raise ProviderUnavailable("Turn deadline expired before request.")
-        output = selected.complete(
-            choose.model, prompt, reservation.maximum_output, remaining
-        )
+        with operation("model.request", execution=session["execution_id"]) as span:
+            span.set_attribute("gen_ai.operation.name", "chat")
+            span.set_attribute(
+                "gen_ai.provider.name",
+                {
+                    "fake": "agentops.fake",
+                    "openai_compatible": "openai",
+                    "bedrock": "aws.bedrock",
+                }[choose.provider],
+            )
+            output = selected.complete(
+                choose.model, prompt, reservation.maximum_output, remaining
+            )
         usage = output.usage
         if isinstance(output.decision, ToolCall):
             if (output.decision.name, output.decision.version) not in {
@@ -148,6 +176,12 @@ def complete(
         status, usage = "failed", error.usage
     except ProviderUnavailable:
         status = "unknown"
+    finally:
+        duration(
+            "model_request_duration_seconds",
+            monotonic() - started,
+            provider=choose.provider,
+        )
     if usage is not None and (
         not 0 <= usage.input_tokens <= body_size
         or not 0 <= usage.output_tokens <= reservation.maximum_output
@@ -155,21 +189,40 @@ def complete(
         status, usage = "unknown", None
 
     charge: Usage = usage or Usage(body_size, reservation.maximum_output)
+    price = (
+        prices.get(f"{choose.provider}:{choose.model}")
+        if prices and choose.provider != "fake"
+        else None
+    )
+    estimate = price.estimate(charge) if price is not None else 0
     with transaction(engine, team_id=session["team_id"]) as conn:
         updated = conn.execute(
             text(
                 "UPDATE agentops.model_usage SET input_tokens=:input,output_tokens=:output,status=:status,"
-                "revision=revision+1,updated_at=statement_timestamp() WHERE id=:id AND status='reserved' RETURNING id"
+                "estimated_cost_microusd=:cost,revision=revision+1,updated_at=statement_timestamp() "
+                "WHERE id=:id AND status='reserved' RETURNING id"
             ),
             {
                 "input": charge.input_tokens,
                 "output": charge.output_tokens,
                 "status": status,
+                "cost": estimate,
                 "id": reservation.reservation,
             },
         ).scalar_one_or_none()
         if updated is None:
             raise HTTPException(503, "Model usage reconciliation failed.")
+    count(
+        "model_tokens", charge.input_tokens, provider=choose.provider, direction="input"
+    )
+    count(
+        "model_tokens",
+        charge.output_tokens,
+        provider=choose.provider,
+        direction="output",
+    )
+    if choose.provider == "fake" or price is not None:
+        count("model_cost_usd", estimate / 1_000_000, provider=choose.provider)
     if status == "failed":
         raise HTTPException(422, "Model response failed validation.")
     if status != "succeeded" or decision is None:

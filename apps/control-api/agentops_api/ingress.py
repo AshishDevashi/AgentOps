@@ -18,7 +18,9 @@ class BoundedRequests:
             await self.app(scope, receive, send)
             return
         request = Request(scope)
-        request.state.request_id = uuid4().hex
+        request.state.request_id = (
+            getattr(request.state, "request_id", None) or uuid4().hex
+        )
         body = bytearray()
         failure = None
         while True:

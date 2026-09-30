@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from agentops_domain.runner import Bootstrap, local_gateway_origin
+from agentops_telemetry.runtime import trace_headers
 
 from database.runtime import Capability
 
@@ -17,10 +18,24 @@ def runner_environment() -> dict[str, str]:
         "PATH": os.defpath,
         "PYTHONPATH": os.pathsep.join(
             str(ROOT / location)
-            for location in ("services/agent-runner", "packages/domain-models")
+            for location in (
+                "services/agent-runner",
+                "packages/domain-models",
+                "packages/telemetry",
+            )
         ),
         "PYTHONDONTWRITEBYTECODE": "1",
         "AWS_EC2_METADATA_DISABLED": "true",
+        **(
+            {"AGENTOPS_OTLP_ORIGIN": origin}
+            if (origin := os.environ.get("AGENTOPS_OTLP_ORIGIN"))
+            else {}
+        ),
+        **(
+            {"AGENTOPS_TRACE_PARENT": parent}
+            if (parent := trace_headers().get("traceparent"))
+            else {}
+        ),
     }
 
 

@@ -210,9 +210,9 @@ def submit(
             conn.execute(
                 text(
                     "INSERT INTO agentops.executions(team_id,agent_version_id,requester_id,environment_id,"
-                    "identity_profile_id,policy_version_id,policy_epoch,deadline_at,limits,task_redacted,trace_id) "
+                    "identity_profile_id,policy_version_id,policy_epoch,deadline_at,limits,task_redacted,trace_id,trace_parent) "
                     "VALUES (:team,:version,:actor,:environment,:identity,:policy,:epoch,"
-                    "statement_timestamp()+make_interval(secs=>:elapsed),CAST(:limits AS jsonb),:task,:trace) "
+                    "statement_timestamp()+make_interval(secs=>:elapsed),CAST(:limits AS jsonb),:task,:trace,:parent) "
                     f"RETURNING {COLUMNS}"
                 ),
                 {
@@ -226,7 +226,8 @@ def submit(
                     "elapsed": limits.max_elapsed_seconds,
                     "limits": limits.model_dump_json(by_alias=True),
                     "task": task,
-                    "trace": request.state.request_id,
+                    "trace": request.state.trace_id,
+                    "parent": request.state.trace_parent,
                 },
             )
             .mappings()

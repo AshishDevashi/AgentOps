@@ -119,7 +119,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: OTel spans, metrics, logs, collector, dashboard/alerts.
 - Acceptance: Trace links, no secrets, bounded label cardinality.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-017).
 
 ## AO-018 — Portal shell and registry
 - Dependencies: 005,009

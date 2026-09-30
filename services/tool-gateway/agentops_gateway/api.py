@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import UUID
@@ -16,9 +16,10 @@ from agentops_domain.runner import Context, Decision, Final
 from agentops_domain.tools import ToolValidationError, validate_call
 from agentops_domain.wire import strict_json
 from agentops_domain.workload import deployment_key, valid_request
+from agentops_telemetry.runtime import configure, event, operation
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError
+from pydantic import Field, TypeAdapter, ValidationError
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -31,7 +32,7 @@ from agentops_gateway.invocations import (
     journal,
     safe_arguments,
 )
-from agentops_gateway.model import Registry, complete, local_models
+from agentops_gateway.model import Price, Registry, complete, local_models
 from database.connection import postgres_engine, transaction
 from database.runtime import hash_capability
 from tools.aws.fake import FakeAdapter
@@ -52,6 +53,7 @@ def create_app(
     registry: Registry | None = None,
     invocations: InvocationSettings | None = None,
     tool_adapter: Adapter | None = None,
+    model_prices: Mapping[str, Price] | None = None,
 ) -> FastAPI:
     has_aws = invocations is not None and invocations.aws is not None
     if local_fake == has_aws or engine.url.username != "agentops_gateway":
@@ -97,6 +99,21 @@ def create_app(
         return JSONResponse(
             {"detail": "Gateway database unavailable."}, status_code=503
         )
+
+    @app.middleware("http")
+    async def trace_gateway(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        with operation(
+            "gateway.http", remote_parent=request.headers.get("traceparent")
+        ) as span:
+            result = await call_next(request)
+            span.set_attribute("http.response.status_code", result.status_code)
+            route = getattr(request.scope.get("route"), "path", None)
+            if isinstance(route, str):
+                span.set_attribute("http.route", route)
+            event("gateway.response")
+            return result
 
     @app.get("/livez")
     def live() -> dict[str, str]:
@@ -179,7 +196,9 @@ def create_app(
     def model(
         turn_id: UUID, body: ModelRequest, authorization: Authorization = None
     ) -> Decision:
-        return complete(engine, models, turn_id, capability(authorization))
+        return complete(
+            engine, models, turn_id, capability(authorization), model_prices
+        )
 
     @app.post("/internal/turns/{turn_id}/result", status_code=204)
     async def submit_result(
@@ -271,9 +290,14 @@ def create_app(
 
 
 def from_environment() -> FastAPI:
+    configure("agentops-gateway")
     mode = os.environ.get("AGENTOPS_GATEWAY_MODE")
     environment = os.environ.get("AGENTOPS_ENVIRONMENT", "local")
     aws = None
+    raw_prices = os.environ.get("AGENTOPS_MODEL_PRICES", "{}")
+    if len(raw_prices.encode()) > 8192:
+        raise ValueError("Model pricing configuration exceeded its size limit.")
+    prices = TypeAdapter(dict[str, Price]).validate_python(strict_json(raw_prices))
     if mode == "sandbox-aws" and environment == "staging":
         with Path(os.environ["AGENTOPS_AWS_TOOL_PROFILES"]).open("rb") as source:
             profile_data = source.read(262145)
@@ -283,6 +307,7 @@ def from_environment() -> FastAPI:
     return create_app(
         postgres_engine(os.environ["AGENTOPS_GATEWAY_DSN"]),
         local_fake=mode == "local-fake" and environment == "local",
+        model_prices=prices,
         invocations=InvocationSettings(
             deployment_key(os.environ["AGENTOPS_WORKER_PROOF_KEY"]),
             deployment_key(os.environ["AGENTOPS_TOOL_ARGUMENT_KEY"]),

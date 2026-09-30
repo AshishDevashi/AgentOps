@@ -381,4 +381,8 @@ def journal(
             outcome=decision,
             metadata={"reason_codes": reasons, "epoch": run["policy_epoch"]},
         )
+        if state == "DENIED" and call is not None:
+            count("tool_calls", tool=call.tool.name, outcome="denied")
+        if reasons[0] == "budget_exhausted":
+            count("budget_exhaustions")
         return state

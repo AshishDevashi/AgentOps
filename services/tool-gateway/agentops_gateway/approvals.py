@@ -1,7 +1,9 @@
 """Maintain the gateway side of the approval state machine."""
 
+from datetime import UTC, datetime
 from uuid import UUID
 
+from agentops_telemetry.runtime import duration, operation
 from sqlalchemy import Connection, Engine, RowMapping, text
 
 from agentops_gateway.invocations import Proposal, lock_run
@@ -137,7 +139,10 @@ def consume_approval(
 
 
 def approval_status(engine: Engine, proposal: Proposal) -> dict[str, str] | None:
-    with transaction(engine, team_id=proposal.team) as conn:
+    with (
+        operation("gateway.approval", execution=proposal.execution),
+        transaction(engine, team_id=proposal.team) as conn,
+    ):
         run = lock_run(conn, proposal)
         if run is None:
             return None
@@ -167,6 +172,11 @@ def approval_status(engine: Engine, proposal: Proposal) -> dict[str, str] | None
                 {"id": proposal.id},
             )
         if run["state"] == "WAITING_APPROVAL" and updated != "PENDING":
+            if isinstance(waiting := run["waiting_since"], datetime):
+                duration(
+                    "approval_wait_seconds",
+                    (datetime.now(UTC) - waiting).total_seconds(),
+                )
             transition_wait(conn, proposal, "RUNNING")
         return {
             "id": str(approval["id"]),

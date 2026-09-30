@@ -1,10 +1,12 @@
 """Fixed local turn process. Boot material is accepted once on stdin."""
 
+import os
 import sys
 
 import httpx
 from agentops_domain.runner import DECISION, Bootstrap, Context, local_gateway_origin
 from agentops_domain.wire import strict_json
+from agentops_telemetry.runtime import configure, event, operation, trace_headers
 
 
 def run(bootstrap: Bootstrap) -> None:
@@ -14,7 +16,7 @@ def run(bootstrap: Bootstrap) -> None:
     with httpx.Client(
         timeout=5,
         trust_env=False,
-        headers={"Authorization": f"Bearer {bootstrap.token}"},
+        headers={"Authorization": f"Bearer {bootstrap.token}", **trace_headers()},
     ) as client:
         response = client.get(base + "/context")
         response.raise_for_status()
@@ -37,11 +39,16 @@ def run(bootstrap: Bootstrap) -> None:
 
 
 def main() -> None:
+    configure("agentops-runner")
     try:
         raw = sys.stdin.buffer.read(4097)
         if len(raw) > 4096:
             raise ValueError("Bootstrap was too large.")
-        run(Bootstrap.model_validate_json(raw))
+        with operation(
+            "runner.turn", remote_parent=os.environ.get("AGENTOPS_TRACE_PARENT")
+        ):
+            run(Bootstrap.model_validate_json(raw))
+            event("runner.turn_completed")
     except (ValueError, httpx.HTTPError):
         raise SystemExit("Runner turn rejected.") from None
 

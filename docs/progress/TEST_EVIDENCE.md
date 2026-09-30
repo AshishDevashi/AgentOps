@@ -130,3 +130,18 @@ were unavailable to the stub tests by design.
 PASS `make dispatch-test` (2 tests in 11.99 s) and `make gateway-test`
 (2 tests in 10.86 s). Real STS, AWS operations, and effective staging
 permissions are NOT RUN.
+
+## AO-017
+
+- PASS `make telemetry-test`. Two checks passed in 25.91 s for the bounded
+  label test and digest-pinned Docker stack. Queried Tempo traces,
+  Prometheus counters, and Loki logs through authenticated Grafana, and
+  verified seven provisioned dashboards. The first Loki query timed out
+  during startup. The test now checks backend readiness and limits the
+  query to the probe interval.
+- PASS `make workflow-test` (2 tests in 38.24 s). Checked the actual
+  Temporal outbox, runner launch, and gateway span links to the Control
+  trace. Approval reasons and SQL text were absent in span attributes.
+- PASS `make model-test` (4 tests in 7.53 s) and `make lint typecheck test`
+  (64 non-Docker tests), including default deny with an unavailable
+  collector. Active alerts and retention were configured for local use.

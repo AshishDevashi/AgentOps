@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
 
+from agentops_telemetry.runtime import count, event
 from sqlalchemy import Connection, Engine, text
 
 from database.connection import transaction
@@ -40,6 +41,15 @@ def append_audit(
     ).scalar_one()
     if not isinstance(result, UUID):
         raise RuntimeError("Audit append returned an invalid identifier.")
+    if action in {"execution.submit", "execution.transition", "execution.cancel"}:
+        state = (metadata or {}).get("new_state")
+        if isinstance(state, str):
+            count("executions", state=state)
+            if action == "execution.transition" and state in {"FAILED", "TIMED_OUT"}:
+                count("workflow_failures")
+    if action == "tool.reconcile":
+        count("reconciliations")
+    event(action, execution=execution_id)
     return result
 
 
