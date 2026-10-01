@@ -79,6 +79,16 @@ class AgentPage(BaseModel):
     next_cursor: str | None
 
 
+class VersionPage(BaseModel):
+    data: list[VersionView]
+    next_cursor: str | None
+
+
+class ManifestPreview(BaseModel):
+    digest: str
+    manifest: Manifest
+
+
 class Reason(StrictModel):
     reason: Annotated[
         str, StringConstraints(min_length=1, max_length=1000, strip_whitespace=True)
@@ -230,6 +240,36 @@ def get_agent(agent_id: UUID, principal: PrincipalDep, svc: ServicesDep) -> Agen
         return AgentDetail(**dict(agent), current_version=current)
 
 
+@router.get("/{agent_id}/versions")
+def versions(
+    agent_id: UUID,
+    principal: PrincipalDep,
+    svc: ServicesDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    cursor: Annotated[str | None, Query(max_length=512)] = None,
+) -> VersionPage:
+    with transaction(svc.engine, actor_id=principal.user_id) as conn:
+        team = locate(conn, principal, agent_id, READ_ROLES)
+        scope = f"agent-versions:{team}:{agent_id}"
+        page = Cursor.decode(cursor, svc.settings, scope)
+        params: dict[str, object] = {"agent": agent_id, "count": limit + 1}
+        statement = f"SELECT {VERSION_COLUMNS} FROM agentops.agent_versions WHERE agent_id=:agent"
+        if page:
+            params.update(boundary=page.created_at, id=page.id)
+            statement += " AND (created_at,id)<(:boundary,:id)"
+        statement += " ORDER BY created_at DESC,id DESC LIMIT :count"
+        entries = conn.execute(text(statement), params).mappings().all()
+    data = [VersionView.model_validate(dict(row)) for row in entries[:limit]]
+    next_cursor = (
+        Cursor(created_at=data[-1].created_at, id=data[-1].id).encode(
+            svc.settings, scope
+        )
+        if len(entries) > limit
+        else None
+    )
+    return VersionPage(data=data, next_cursor=next_cursor)
+
+
 def resolve_publication(
     conn: Connection, team: UUID, manifest: Manifest
 ) -> tuple[UUID, UUID, UUID]:
@@ -276,6 +316,28 @@ def resolve_publication(
     return profile.id, profile.environment_id, policy
 
 
+def validate_publication(
+    conn: Connection, team: UUID, agent: RowMapping, manifest: Manifest
+) -> tuple[UUID, UUID, UUID]:
+    if manifest.metadata.name != agent["slug"] or not agent["enabled"]:
+        raise Problem(
+            422,
+            "invalid_publication",
+            "Manifest name or agent state prevents publication.",
+        )
+    return resolve_publication(conn, team, manifest)
+
+
+@router.post("/{agent_id}/versions/preview")
+def preview(
+    agent_id: UUID, manifest: ManifestDep, principal: WriteDep, svc: ServicesDep
+) -> ManifestPreview:
+    with transaction(svc.engine, actor_id=principal.user_id) as conn:
+        team = locate(conn, principal, agent_id, {"developer"})
+        validate_publication(conn, team, agent_row(conn, agent_id), manifest)
+    return ManifestPreview(digest=manifest.digest().hex(), manifest=manifest)
+
+
 @router.post("/{agent_id}/versions", status_code=201)
 def publish(
     request: Request,
@@ -298,13 +360,9 @@ def publish(
         if past is not None:
             return VersionView.model_validate(past)
         agent = agent_row(conn, agent_id, lock=True)
-        if manifest.metadata.name != agent["slug"] or not agent["enabled"]:
-            raise Problem(
-                422,
-                "invalid_publication",
-                "Manifest name or agent state prevents publication.",
-            )
-        identity, environment, policy = resolve_publication(conn, team, manifest)
+        identity, environment, policy = validate_publication(
+            conn, team, agent, manifest
+        )
         row = (
             conn.execute(
                 text(

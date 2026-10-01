@@ -23,3 +23,6 @@ credentials.
 - AO-017 implemented and locally verified. The worker links execution
   traces, application metrics use bounded labels, and Grafana provisions
   seven dashboards over Prometheus, Tempo, and Loki.
+- AO-018 implemented and locally verified. The portal uses the HTTPS
+  BFF origin, scoped registry views, a server-validated manifest preview,
+  and the generated OpenAPI client. Chromium exercised real Keycloak.

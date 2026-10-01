@@ -3,6 +3,7 @@
 import logging
 import os
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from uuid import uuid4
 
 from agentops_domain.opa import Evaluator
@@ -12,9 +13,19 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
-from agentops_api import agents, approvals, audit, auth, executions, policies, tools
+from agentops_api import (
+    agents,
+    approvals,
+    audit,
+    auth,
+    executions,
+    overview,
+    policies,
+    tools,
+)
 from agentops_api.ingress import BoundedRequests
 from agentops_api.oidc import OIDC, Settings
+from agentops_api.portal import mount_portal
 from agentops_api.problems import Problem, problem_response
 from database.connection import postgres_engine
 from database.telemetry import register_gauges
@@ -28,6 +39,7 @@ def create_app(
     engine: Engine,
     opa_endpoint: str | None = None,
     audit_reader: Engine | None = None,
+    portal_dir: Path | None = None,
 ) -> FastAPI:
     if engine.url.username != "agentops_control":
         raise ValueError("The Control API requires the dedicated runtime login.")
@@ -43,6 +55,7 @@ def create_app(
     app.include_router(approvals.router)
     app.include_router(audit.router)
     app.include_router(executions.router)
+    app.include_router(overview.router)
     app.state.audit_reader = audit_reader
     app.include_router(tools.router)
     app.include_router(policies.router)
@@ -111,11 +124,14 @@ def create_app(
             conn.exec_driver_sql("SELECT 1 FROM agentops.web_sessions LIMIT 0")
         return {"status": "ready"}
 
+    if portal_dir is not None:
+        mount_portal(app, portal_dir)
     return app
 
 
 def from_environment() -> FastAPI:
     audit_dsn = os.environ.get("AGENTOPS_AUDIT_READER_DSN")
+    portal_dir = Path(__file__).resolve().parents[2] / "web-portal" / "dist"
     engine = postgres_engine(os.environ["AGENTOPS_CONTROL_DSN"])
     if configure("agentops-control"):
         register_gauges(engine)
@@ -130,4 +146,5 @@ def from_environment() -> FastAPI:
         engine=engine,
         opa_endpoint=os.environ.get("AGENTOPS_OPA_ORIGIN"),
         audit_reader=postgres_engine(audit_dsn) if audit_dsn else None,
+        portal_dir=portal_dir if portal_dir.is_dir() else None,
     )

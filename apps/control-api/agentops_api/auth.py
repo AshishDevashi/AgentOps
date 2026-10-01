@@ -14,7 +14,7 @@ from sqlalchemy import Connection, Engine, text
 
 from agentops_api.oidc import OIDC, Settings, token_digest
 from agentops_api.problems import Problem
-from database.connection import transaction
+from database.connection import set_scope, transaction
 
 SESSION_COOKIE = "__Host-agentops-session"
 LOGIN_COOKIE = "__Host-agentops-login"
@@ -125,6 +125,7 @@ class UserView(BaseModel):
 
 class MembershipView(BaseModel):
     team_id: UUID
+    team_name: str
     role: str
 
 
@@ -143,10 +144,24 @@ def me(principal: PrincipalDep, svc: ServicesDep) -> CurrentUser:
                 "WHERE user_id=:id AND active ORDER BY team_id, role"
             ),
             {"id": principal.user_id},
-        )
-        memberships = [
-            MembershipView(team_id=row.team_id, role=row.role) for row in rows
-        ]
+        ).all()
+        names: dict[UUID, str] = {}
+        memberships = []
+        for row in rows:
+            if row.team_id not in names:
+                set_scope(conn, team_id=row.team_id, actor_id=principal.user_id)
+                name = conn.execute(
+                    text("SELECT name FROM agentops.teams WHERE id=:team"),
+                    {"team": row.team_id},
+                ).scalar_one_or_none()
+                if not isinstance(name, str):
+                    continue
+                names[row.team_id] = name
+            memberships.append(
+                MembershipView(
+                    team_id=row.team_id, team_name=names[row.team_id], role=row.role
+                )
+            )
     return CurrentUser(
         user=UserView(id=principal.user_id, display_name=principal.display_name),
         memberships=memberships,

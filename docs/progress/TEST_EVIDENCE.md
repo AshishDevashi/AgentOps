@@ -145,3 +145,16 @@ permissions are NOT RUN.
 - PASS `make model-test` (4 tests in 7.53 s) and `make lint typecheck test`
   (64 non-Docker tests), including default deny with an unavailable
   collector. Active alerts and retention were configured for local use.
+
+## AO-018
+
+- PASS `make portal-e2e`. One Chromium journey passed in 4.3 s after the
+  local services had started. It authenticated with real Keycloak,
+  registered an agent, rejected invalid YAML, validated and published v1,
+  and checked isolated registry views across two teams. The BFF session
+  cookie was Secure and HTTP-only.
+- PASS `make registry-test` (11 tests in 7.14 s), `make identity-test`
+  (7 tests in 35.74 s), `make lint typecheck portal-build portal-contract-check`.
+- The registry's package-age gate rejected two latest package versions.
+  The lock uses earlier gate-compliant Lucide and Playwright releases.
+  The gate configuration is unchanged.

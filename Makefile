@@ -44,12 +44,26 @@ db-upgrade:
 db-seed-identity:
 	PYTHONPATH=.:packages/domain-models:packages/telemetry $(PY_RUN) python -m scripts.seed_local_identity
 
-.PHONY: telemetry-up telemetry-down telemetry-test
+.PHONY: telemetry-up telemetry-down telemetry-test portal-build portal-contract portal-contract-check portal-e2e
 telemetry-up telemetry-down: check-config
 	$(PY_RUN) python -m scripts.local_observability $@
 
 telemetry-test: check-config
 	$(PY_RUN) pytest tests/security/test_telemetry.py tests/integration/test_observability.py
+
+portal-build:
+	$(PORTAL) run build
+
+portal-contract:
+	PYTHONPATH=.:packages/domain-models:packages/telemetry:apps/control-api $(PY_RUN) python -m scripts.generate_control_openapi
+	$(PORTAL) exec openapi-typescript ../../contracts/control-api.openapi.json -o src/schema.d.ts </dev/null
+
+portal-contract-check:
+	PYTHONPATH=.:packages/domain-models:packages/telemetry:apps/control-api $(PY_RUN) python -m scripts.generate_control_openapi --check
+	$(PORTAL) exec openapi-typescript ../../contracts/control-api.openapi.json -o src/schema.d.ts --check </dev/null
+
+portal-e2e: portal-build check-config
+	PYTHONPATH=.:packages/domain-models:packages/telemetry:apps/control-api $(PY_RUN) python -m scripts.portal_e2e
 
 api:
 	PYTHONPATH=.:packages/domain-models:packages/telemetry $(PY_RUN) uvicorn --app-dir apps/control-api agentops_api.main:from_environment --factory --host 127.0.0.1 --port 8090 --no-access-log --ssl-certfile "$$(printenv AGENTOPS_TLS_CERT)" --ssl-keyfile "$$(printenv AGENTOPS_TLS_KEY)"
@@ -118,9 +132,7 @@ down status logs reset-demo:
 integration: check-config
 	$(PY_RUN) pytest -m integration tests/integration
 
-e2e:
-	@echo "e2e requires the portal and workflows from AO-018 and AO-019." >&2
-	@exit 1
+e2e: portal-e2e
 
 demo:
 	@echo "demo requires the reference agents and fixtures from AO-020." >&2

@@ -126,7 +126,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Login, overview, agents and tools; generated client.
 - Acceptance: Playwright publish and scoped list.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-018).
 
 ## AO-019 — Portal execution and approval
 - Dependencies: 014,018

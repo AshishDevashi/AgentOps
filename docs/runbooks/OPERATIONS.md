@@ -136,3 +136,12 @@ Grafana at `http://127.0.0.1:3000` and sign in as `local-observer`.
 Keep that password available when running `make telemetry-down`.
 `make telemetry-test` exercises all three export pipelines with
 disposable services on ephemeral loopback ports.
+
+## Local portal
+
+Run `make portal-build` from the repository root, then start the API with
+the TLS and OIDC configuration above. Open the API origin in the browser.
+The portal fetches the API through the same origin. For browser acceptance
+checks, install the pinned Chromium runtime with
+`pnpm --filter @agentops/web-portal exec playwright install chromium`,
+then run `make e2e`.
