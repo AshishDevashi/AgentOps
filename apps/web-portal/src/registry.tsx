@@ -5,13 +5,22 @@ import {
   Boxes,
   Cpu,
   FileText,
+  Play,
   Plus,
   Search,
 } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, ApiError, loaded, previewVersion, publishVersion } from "./api";
+import {
+  api,
+  ApiError,
+  guardedWrite,
+  loaded,
+  previewVersion,
+  publishVersion,
+  type Schema,
+} from "./api";
 import {
   Badge,
   Busy,
@@ -20,6 +29,7 @@ import {
   Heading,
   localDate,
   Pages,
+  ReasonDialog,
 } from "./components";
 import { can, useSession } from "./session";
 
@@ -386,7 +396,12 @@ export function AgentDetail() {
             title={detail.data.name}
             text={detail.data.slug}
             action={
-              <Badge state={detail.data.enabled ? "enabled" : "disabled"} />
+              <div className="chip-row">
+                <Badge state={detail.data.enabled ? "enabled" : "disabled"} />
+                {can(team, "admin") && (
+                  <AgentAvailability record={detail.data} />
+                )}
+              </div>
             }
           />
           <div className="detail-grid">
@@ -408,6 +423,15 @@ export function AgentDetail() {
                         <span>{localDate(version.created_at)}</span>
                       </summary>
                       <div className="resource-content">
+                        {can(team, "operator") && detail.data.enabled && (
+                          <Link
+                            className="text-link"
+                            to={`/executions/new?agent=${id}&version=${version.id}`}
+                          >
+                            <Play size={16} />
+                            Run this version
+                          </Link>
+                        )}
                         <p>
                           <strong>Manifest digest</strong>
                           <code>{version.digest}</code>
@@ -437,6 +461,63 @@ export function AgentDetail() {
             )}
           </div>
         </>
+      )}
+    </>
+  );
+}
+
+function AgentAvailability({ record }: { record: Schema["AgentDetail"] }) {
+  const { team, user } = useSession();
+  const cache = useQueryClient();
+  const [revision, confirm] = useState<number>();
+  const action = record.enabled ? "disable" : "enable";
+  const mutation = useMutation({
+    mutationFn: async ({
+      expected,
+      reason,
+    }: {
+      expected: number;
+      reason: string;
+    }) => {
+      const fields = guardedWrite(user.csrf_token, expected);
+      return loaded(
+        await api.POST("/api/v1/agents/{agent_id}/{action}", {
+          ...fields,
+          params: { ...fields.params, path: { agent_id: record.id, action } },
+          body: { reason },
+        }),
+      );
+    },
+    onSuccess: () => {
+      confirm(undefined);
+    },
+    onSettled: () => {
+      void cache.invalidateQueries({ queryKey: ["agents", team.id] });
+      void cache.invalidateQueries({ queryKey: ["agent", team.id, record.id] });
+    },
+  });
+  return (
+    <>
+      <button
+        className="button button-subtle"
+        onClick={() => {
+          mutation.reset();
+          confirm(record.revision);
+        }}
+      >
+        {action === "enable" ? "Enable agent" : "Disable agent"}
+      </button>
+      {revision !== undefined && (
+        <ReasonDialog
+          title={
+            action === "enable" ? "Enable this agent?" : "Disable this agent?"
+          }
+          action={action === "enable" ? "Confirm enable" : "Confirm disable"}
+          busy={mutation.isPending}
+          error={mutation.error}
+          onClose={() => confirm(undefined)}
+          onSubmit={(reason) => mutation.mutate({ expected: revision, reason })}
+        />
       )}
     </>
   );

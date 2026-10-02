@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -122,4 +123,70 @@ export function localDate(value: string) {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
+}
+
+export function ReasonDialog({
+  title,
+  children,
+  action,
+  busy,
+  error,
+  onClose,
+  onSubmit,
+}: {
+  title: string;
+  children?: ReactNode;
+  action: string;
+  busy: boolean;
+  error: unknown;
+  onClose: () => void;
+  onSubmit: (reason: string) => void;
+}) {
+  const reference = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    reference.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={reference}
+      className="dialog"
+      aria-labelledby="dialog-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
+    >
+      <form
+        className="form-card"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const reason = String(
+            new FormData(event.currentTarget).get("reason"),
+          ).trim();
+          if (reason) onSubmit(reason);
+        }}
+      >
+        <h2 id="dialog-title">{title}</h2>
+        {children}
+        <label>
+          Reason
+          <textarea name="reason" required rows={3} maxLength={1000} />
+        </label>
+        {error != null ? <Failure error={error} /> : null}
+        <div className="form-actions">
+          <button
+            className="button button-subtle"
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+          >
+            Close
+          </button>
+          <button className="button button-primary" disabled={busy}>
+            {action}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
 }

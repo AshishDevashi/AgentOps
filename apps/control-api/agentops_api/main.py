@@ -22,6 +22,7 @@ from agentops_api import (
     overview,
     policies,
     tools,
+    workspace,
 )
 from agentops_api.ingress import BoundedRequests
 from agentops_api.oidc import OIDC, Settings
@@ -59,6 +60,7 @@ def create_app(
     app.state.audit_reader = audit_reader
     app.include_router(tools.router)
     app.include_router(policies.router)
+    app.include_router(workspace.router)
     app.state.policy_evaluator = Evaluator(opa_endpoint)
     app.add_middleware(BoundedRequests)
 

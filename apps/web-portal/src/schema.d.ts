@@ -382,6 +382,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/policies/{policy_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Versions */
+        get: operations["versions_api_v1_policies__policy_id__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Workspace */
+        get: operations["workspace_api_v1_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tools": {
         parameters: {
             query?: never;
@@ -391,6 +425,23 @@ export interface paths {
         };
         /** List Tools */
         get: operations["list_tools_api_v1_tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage */
+        get: operations["usage_api_v1_usage_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -912,6 +963,41 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** PolicyVersionDetail */
+        PolicyVersionDetail: {
+            /** Bundle Digest */
+            bundle_digest: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Policy Id
+             * Format: uuid
+             */
+            policy_id: string;
+            rules: components["schemas"]["Rules"];
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /** Version */
+            version: number;
+        };
+        /** PolicyVersionPage */
+        PolicyVersionPage: {
+            /** Data */
+            data: components["schemas"]["PolicyVersionDetail"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** PolicyView */
         PolicyView: {
             /** Active Version Id */
@@ -960,6 +1046,29 @@ export interface components {
             environment: string;
             resource: components["schemas"]["Resource"];
             tool: components["schemas"]["ToolRef"];
+        };
+        /** Profile */
+        Profile: {
+            /** Alias */
+            alias: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Environment */
+            environment: string;
+            /**
+             * Environment Id
+             * Format: uuid
+             */
+            environment_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Region */
+            region: string;
+            /** Sandbox */
+            sandbox: boolean;
         };
         /** Reason */
         Reason: {
@@ -1026,6 +1135,11 @@ export interface components {
                 [key: string]: string;
             };
             tool: components["schemas"]["ToolRef"];
+        };
+        /** Rules */
+        Rules: {
+            /** Rules */
+            rules: components["schemas"]["Rule"][];
         };
         /** Submission */
         Submission: {
@@ -1094,6 +1208,32 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** Usage */
+        Usage: {
+            /** Data */
+            data: components["schemas"]["UsageRow"][];
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+        };
+        /** UsageRow */
+        UsageRow: {
+            /** Estimated Cost Microusd */
+            estimated_cost_microusd: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Provider */
+            provider: string;
+        };
         /** UserView */
         UserView: {
             /** Display Name */
@@ -1139,6 +1279,11 @@ export interface components {
             /** Digest */
             digest: string;
             /**
+             * Environment Id
+             * Format: uuid
+             */
+            environment_id: string;
+            /**
              * Id
              * Format: uuid
              */
@@ -1151,6 +1296,13 @@ export interface components {
             team_id: string;
             /** Version */
             version: number;
+        };
+        /** Workspace */
+        Workspace: {
+            /** Grafana Origin */
+            grafana_origin: string | null;
+            /** Profiles */
+            profiles: components["schemas"]["Profile"][];
         };
         /** Page */
         agentops_api__audit__Page: {
@@ -2022,6 +2174,71 @@ export interface operations {
             };
         };
     };
+    versions_api_v1_policies__policy_id__versions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                policy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyVersionPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    workspace_api_v1_settings_get: {
+        parameters: {
+            query: {
+                team_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_tools_api_v1_tools_get: {
         parameters: {
             query: {
@@ -2042,6 +2259,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ToolPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_api_v1_usage_get: {
+        parameters: {
+            query: {
+                team_id: string;
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Usage"];
                 };
             };
             /** @description Validation Error */

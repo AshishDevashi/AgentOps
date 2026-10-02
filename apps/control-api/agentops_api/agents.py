@@ -38,7 +38,7 @@ READ_ROLES = {"viewer", "admin"}
 AGENT_COLUMNS = (
     "id, team_id, slug, name, enabled, current_version_id, revision, created_at"
 )
-VERSION_COLUMNS = "id, team_id, agent_id, version, manifest, encode(digest,'hex') AS digest, created_at"
+VERSION_COLUMNS = "id, team_id, agent_id, environment_id, version, manifest, encode(digest,'hex') AS digest, created_at"
 
 
 class NewAgent(StrictModel):
@@ -64,6 +64,7 @@ class VersionView(BaseModel):
     id: UUID
     team_id: UUID
     agent_id: UUID
+    environment_id: UUID
     version: int
     manifest: Manifest
     digest: str

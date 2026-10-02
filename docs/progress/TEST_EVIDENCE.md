@@ -158,3 +158,18 @@ permissions are NOT RUN.
 - The registry's package-age gate rejected two latest package versions.
   The lock uses earlier gate-compliant Lucide and Playwright releases.
   The gate configuration is unchanged.
+
+## AO-019
+
+- PASS `make e2e`. Three Chromium journeys passed in 30.5 s against local
+  Keycloak, PostgreSQL, OPA, Temporal, and the fake gateway. Verified
+  independent approval and dispatch, stale rejection, expiry, cancellation,
+  and SSE resume using a nonzero Last-Event-ID. An auditor previewed live
+  policy decisions. The operator saw committed audit events.
+- PASS `make execution-test` (3 tests in 7.49 s), `make policy-test`
+  (7 tests in 14.93 s), `make approval-test` (2 tests in 14.64 s), and
+  `make lint typecheck portal-contract-check`.
+- Early browser runs exposed an implicit label locator, offline stream
+  handling, and redundant reads exhausting the real request quota. The
+  revised browser client resumes the prior cursor and uses committed SSE
+  frames to update state without redundant reads.

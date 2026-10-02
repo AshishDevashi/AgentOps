@@ -75,6 +75,16 @@ class PolicyVersion(BaseModel):
     bundle_digest: str
 
 
+class PolicyVersionDetail(PolicyVersion):
+    created_at: datetime
+    rules: Rules
+
+
+class PolicyVersionPage(BaseModel):
+    data: list[PolicyVersionDetail]
+    next_cursor: str | None
+
+
 def get_evaluator(request: Request) -> Evaluator:
     return cast(Evaluator, request.app.state.policy_evaluator)
 
@@ -136,6 +146,45 @@ def list_policies(
         else None
     )
     return PolicyPage(data=data, next_cursor=next_cursor)
+
+
+@router.get("/{policy_id}/versions")
+def versions(
+    policy_id: UUID,
+    principal: PrincipalDep,
+    svc: ServicesDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    cursor: Annotated[str | None, Query(max_length=512)] = None,
+) -> PolicyVersionPage:
+    with transaction(svc.engine, actor_id=principal.user_id) as conn:
+        team = conn.execute(
+            text("SELECT agentops.locate_policy(:id)"), {"id": policy_id}
+        ).scalar_one()
+        if not isinstance(team, UUID):
+            raise Problem(404, "policy_not_found", "Policy is unavailable.")
+        set_scope(conn, actor_id=principal.user_id, team_id=team)
+        require_team(conn, principal, team, READ_ROLES)
+        scope = f"policy-versions:{team}:{policy_id}"
+        page = Cursor.decode(cursor, svc.settings, scope)
+        query = """
+          SELECT id,team_id,policy_id,version,rules,created_at,encode(bundle_digest,'hex') AS bundle_digest
+          FROM agentops.policy_versions WHERE policy_id=:policy
+        """
+        params: dict[str, object] = {"policy": policy_id, "count": limit + 1}
+        if page is not None:
+            params.update(boundary=page.created_at, id=page.id)
+            query += " AND (created_at,id)<(:boundary,:id)"
+        query += " ORDER BY created_at DESC,id DESC LIMIT :count"
+        rows = conn.execute(text(query), params).mappings().all()
+    data = [PolicyVersionDetail.model_validate(dict(row)) for row in rows[:limit]]
+    next_cursor = (
+        Cursor(created_at=data[-1].created_at, id=data[-1].id).encode(
+            svc.settings, scope
+        )
+        if len(rows) > limit
+        else None
+    )
+    return PolicyVersionPage(data=data, next_cursor=next_cursor)
 
 
 @router.post("", status_code=201)

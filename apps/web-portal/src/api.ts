@@ -44,6 +44,18 @@ export function writeHeaders(csrf: string, revision?: number) {
   };
 }
 
+export function guardedWrite(csrf: string, revision: number) {
+  return {
+    headers: { "X-CSRF-Token": csrf },
+    params: {
+      header: {
+        "Idempotency-Key": crypto.randomUUID(),
+        "If-Match": String(revision),
+      },
+    },
+  };
+}
+
 async function sendManifest(
   id: string,
   manifest: string,

@@ -1,14 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
-export async function signIn(page: Page, username: string) {
-  await page.goto("/");
-  await page.getByRole("link", { name: "Sign in with Keycloak" }).click();
-  await page.locator("#username").fill(username);
-  await page.locator("#password").fill(`${username}-demo`);
-  await page.locator("#kc-login").click();
-  await expect(page.getByRole("combobox", { name: "Team" })).toBeVisible();
-}
+import { signIn } from "./support";
 
 test("publish a validated manifest and scope the registry by team", async ({
   page,

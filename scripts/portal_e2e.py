@@ -1,25 +1,37 @@
 """Run browser journeys against the real local Keycloak and BFF."""
 
+import asyncio
 import json
 import os
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from secrets import token_bytes
 from socket import AF_INET, SOCK_STREAM, socket
 from subprocess import run
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Event, Thread
 from time import monotonic, sleep
+from uuid import uuid4
 
 import uvicorn
 from agentops_api.main import create_app
 from agentops_api.oidc import Settings
+from agentops_domain.opa import Evaluator
+from agentops_domain.policy import Rules
+from agentops_gateway.api import create_app as create_gateway
+from agentops_gateway.invocations import InvocationSettings
+from agentops_worker.activities import Activities
+from agentops_worker.service import Dispatch, build_worker, connect_local
 from sqlalchemy import text
 
 from scripts.local_compose import ROOT
-from scripts.seed_local_identity import TEAMS, seed
+from scripts.seed_local_identity import OPERATOR, TEAMS, seed
 from tests.integration.conftest import Database, database_project
+from tests.integration.test_runner_identity import serve_local
+
+AUDITOR_SUBJECT = "10000000-0000-4000-8000-000000000003"
 
 
 def configure_identity(database: Database, directory: Path, origin: str) -> str:
@@ -29,6 +41,20 @@ def configure_identity(database: Database, directory: Path, origin: str) -> str:
         )
     )
     realm["clients"][0]["redirectUris"] = [origin + "/api/v1/auth/callback"]
+    realm["users"].append(
+        {
+            "id": AUDITOR_SUBJECT,
+            "username": "local-auditor",
+            "enabled": True,
+            "emailVerified": True,
+            "firstName": "Local",
+            "lastName": "Auditor",
+            "email": "auditor@example.invalid",
+            "credentials": [
+                {"type": "password", "value": "local-auditor-demo", "temporary": False}
+            ],
+        }
+    )
     fixture = directory / "realm.json"
     fixture.write_text(json.dumps(realm), encoding="utf-8")
     compose = directory / "compose.json"
@@ -81,22 +107,124 @@ def provision_registry(database: Database) -> None:
                 ),
             },
         )
-        conn.execute(
+        policy = conn.execute(
             text(
-                "INSERT INTO agentops.policies(team_id,slug) VALUES (:team,'infrastructure-readonly')"
+                "INSERT INTO agentops.policies(team_id,slug) VALUES (:team,'infrastructure-readonly') RETURNING id"
             ),
             {"team": team},
+        ).scalar_one()
+        rules = Rules.model_validate(
+            {
+                "rules": [
+                    {
+                        "tool": {"name": "aws.ec2.list_instances", "version": 1},
+                        "decision": "require_approval",
+                        "environments": ["sandbox"],
+                    }
+                ]
+            }
+        )
+        version = conn.execute(
+            text("""
+              INSERT INTO agentops.policy_versions(team_id,policy_id,version,bundle_digest,rules,publisher_id)
+              SELECT :team,:policy,1,:digest,CAST(:rules AS jsonb),id
+              FROM agentops.users WHERE subject=:subject RETURNING id
+            """),
+            {
+                "team": team,
+                "policy": policy,
+                "digest": rules.digest(),
+                "rules": rules.model_dump_json(),
+                "subject": str(OPERATOR),
+            },
+        ).scalar_one()
+        conn.execute(
+            text(
+                "UPDATE agentops.policies SET active_version_id=:version,epoch=1 WHERE id=:policy"
+            ),
+            {"version": version, "policy": policy},
         )
 
 
 @contextmanager
-def portal(database: Database, directory: Path) -> Iterator[str]:
+def workflow_runtime(database: Database) -> Iterator[str]:
+    database.compose.argv.extend(
+        ["--file", str(ROOT / "infrastructure/local/temporal-access.yaml")]
+    )
+    database.compose.env["AGENTOPS_TEMPORAL_PORT"] = "0"
+    database.compose.run(
+        "up", "-d", "--wait", "--wait-timeout", "120", "temporal", "opa", timeout=180
+    )
+    address = database.compose.run(
+        "port", "temporal", "7233", capture=True
+    ).stdout.strip()
+    opa = (
+        "http://"
+        + database.compose.run("port", "opa", "8181", capture=True).stdout.strip()
+    )
+    namespace = f"browser-{uuid4().hex[:12]}"
+    database.compose.temporal(
+        "operator", "namespace", "create", "--namespace", namespace
+    )
+    settings = InvocationSettings(
+        token_bytes(32), token_bytes(32), Evaluator(opa), approval_ttl=15
+    )
+    gateway = create_gateway(
+        database.engines["gateway"], local_fake=True, invocations=settings
+    )
+    with serve_local(gateway) as origin:
+        finished, ready = Event(), Event()
+
+        async def work() -> None:
+            client = await connect_local(address, namespace)
+            queue = "agentops-browser-tests"
+            engine = database.engines["worker"]
+            activities = Activities(engine, origin, worker_key=settings.worker_key)
+            dispatch = Dispatch(engine, client, queue)
+            with ThreadPoolExecutor(5) as executor:
+                async with build_worker(client, queue, activities, executor):
+                    ready.set()
+                    while not finished.is_set():
+                        await dispatch.tick()
+                        await asyncio.sleep(0.3)
+
+        thread = Thread(target=lambda: asyncio.run(work()), daemon=True)
+        thread.start()
+        try:
+            if not ready.wait(15):
+                raise RuntimeError(
+                    "The disposable Temporal worker did not become ready."
+                )
+            yield opa
+        finally:
+            finished.set()
+            thread.join(timeout=10)
+            if thread.is_alive():
+                raise RuntimeError("The disposable Temporal worker did not shut down.")
+
+
+@contextmanager
+def portal(database: Database, directory: Path, opa: str) -> Iterator[str]:
     with socket(AF_INET, SOCK_STREAM) as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen(8)
         origin = f"https://127.0.0.1:{listener.getsockname()[1]}"
         issuer = configure_identity(database, directory, origin)
         seed(database.engines["migration"], issuer)
+        with database.engines["migration"].begin() as conn:
+            user = conn.execute(
+                text("""
+                  INSERT INTO agentops.users(issuer,subject,display_name)
+                  VALUES (:issuer,:subject,'Local Auditor') RETURNING id
+                """),
+                {"issuer": issuer, "subject": AUDITOR_SUBJECT},
+            ).scalar_one()
+            conn.execute(
+                text(
+                    "INSERT INTO agentops.memberships(team_id,user_id,role) VALUES (:team,:id,'auditor')"
+                ),
+                {"team": TEAMS["platform"], "id": user},
+            )
         provision_registry(database)
         key, cert = directory / "local.key", directory / "local.crt"
         run(
@@ -127,6 +255,8 @@ def portal(database: Database, directory: Path) -> Iterator[str]:
             settings=Settings(issuer, "agentops-bff", origin, token_bytes(32)),
             engine=database.engines["control"],
             portal_dir=ROOT / "apps/web-portal/dist",
+            opa_endpoint=opa,
+            audit_reader=database.engines["audit_reader"],
         )
         server = uvicorn.Server(
             uvicorn.Config(
@@ -156,7 +286,10 @@ if __name__ == "__main__":
         TemporaryDirectory(prefix="agentops-e2e-") as temporary,
         database_project() as database,
     ):
-        with portal(database, Path(temporary)) as origin:
+        with (
+            workflow_runtime(database) as opa,
+            portal(database, Path(temporary), opa) as origin,
+        ):
             run(
                 ["pnpm", "--filter", "@agentops/web-portal", "run", "e2e"],
                 cwd=ROOT,

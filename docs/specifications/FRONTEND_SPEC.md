@@ -13,3 +13,15 @@ TypeScript client types. `make portal-contract-check` verifies both
 outputs. Playwright runs against a disposable, loopback-only HTTPS API,
 Keycloak realm, and PostgreSQL database. The certificate exception
 applies to the test browser only.
+
+AO-019 connects execution submission and live timelines to the real API.
+The timeline aborts a disconnected transport and resumes with the latest
+accepted event ID. The approval dialog holds the displayed digest and
+revision through confirmation. Conflicts refresh the authoritative
+record. Policy preview uses the server's constrained evaluator. Audit
+exports contain the displayed page of redacted records.
+
+The portal also displays team roles, environment profiles, and scoped
+model usage. Deployments can set `AGENTOPS_GRAFANA_ORIGIN` on the Control
+API to expose the deployment-owned Grafana origin. Execution links use a
+validated trace ID. Grafana continues to require its own authentication.

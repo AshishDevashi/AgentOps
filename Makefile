@@ -63,7 +63,7 @@ portal-contract-check:
 	$(PORTAL) exec openapi-typescript ../../contracts/control-api.openapi.json -o src/schema.d.ts --check </dev/null
 
 portal-e2e: portal-build check-config
-	PYTHONPATH=.:packages/domain-models:packages/telemetry:apps/control-api $(PY_RUN) python -m scripts.portal_e2e
+	PYTHONPATH=.:packages/domain-models:packages/telemetry:packages/model-providers:apps/control-api:services/tool-gateway:services/workflow-worker $(PY_RUN) python -m scripts.portal_e2e
 
 api:
 	PYTHONPATH=.:packages/domain-models:packages/telemetry $(PY_RUN) uvicorn --app-dir apps/control-api agentops_api.main:from_environment --factory --host 127.0.0.1 --port 8090 --no-access-log --ssl-certfile "$$(printenv AGENTOPS_TLS_CERT)" --ssl-keyfile "$$(printenv AGENTOPS_TLS_KEY)"

@@ -133,7 +133,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Timeline SSE, cancel, approval detail, policy preview, audit.
 - Acceptance: Independent user flow, stale state, reconnect.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-019).
 
 ## AO-020 — Reference agents
 - Dependencies: 016,019

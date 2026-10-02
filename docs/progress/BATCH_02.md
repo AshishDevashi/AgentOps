@@ -26,3 +26,6 @@ credentials.
 - AO-018 implemented and locally verified. The portal uses the HTTPS
   BFF origin, scoped registry views, a server-validated manifest preview,
   and the generated OpenAPI client. Chromium exercised real Keycloak.
+- AO-019 implemented and locally verified. The portal connects execution
+  management, resumable SSE, independent approval, audit, policy preview,
+  team settings, and model usage to the scoped APIs.
