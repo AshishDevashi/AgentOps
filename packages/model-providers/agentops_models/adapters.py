@@ -13,6 +13,8 @@ from agentops_domain.tools import JSON, Tool
 from agentops_domain.wire import strict_json
 from pydantic import ValidationError
 
+from agentops_models.reference import reference_decision
+
 
 @dataclass(frozen=True)
 class Prompt:
@@ -21,6 +23,8 @@ class Prompt:
     tools: tuple[Tool, ...]
     denials: int = 0
     tool_feedback: tuple[str, ...] = ()
+    scenario: str = ""
+    turn: int = 1
 
     def tool_names(self) -> dict[str, Tool]:
         return {f"tool_{index}": tool for index, tool in enumerate(self.tools, 1)}
@@ -101,6 +105,18 @@ class Fake:
         input_tokens = max(
             1, sum(len(item["content"].encode()) for item in prompt.messages()) // 4
         )
+        scripted = reference_decision(
+            prompt.scenario,
+            prompt.task,
+            prompt.turn,
+            prompt.denials,
+            prompt.tool_feedback,
+        )
+        if scripted is not None:
+            output_tokens = len(scripted.model_dump_json().encode())
+            if maximum < output_tokens:
+                raise InvalidOutput(Usage(input_tokens, 0))
+            return Completion(scripted, Usage(input_tokens, output_tokens))
         decision: Final | ToolCall = Final(
             kind="final", text="Synthetic analysis complete."
         )

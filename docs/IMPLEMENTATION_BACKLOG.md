@@ -140,7 +140,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Five manifests and deterministic fixtures.
 - Acceptance: All five run offline; forbidden and approval demos.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See [batch evidence](progress/TEST_EVIDENCE.md#ao-020).
 
 ## AO-021 — Security regression
 - Dependencies: 015,019,020

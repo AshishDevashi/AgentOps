@@ -5,11 +5,12 @@ import json
 import os
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from secrets import token_bytes
 from socket import AF_INET, SOCK_STREAM, socket
 from subprocess import run
+from sys import argv
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 from time import monotonic, sleep
@@ -26,7 +27,9 @@ from agentops_worker.activities import Activities
 from agentops_worker.service import Dispatch, build_worker, connect_local
 from sqlalchemy import text
 
+from database.telemetry import register_gauges
 from scripts.local_compose import ROOT
+from scripts.reference_demo import dashboard, provision, verify
 from scripts.seed_local_identity import OPERATOR, TEAMS, seed
 from tests.integration.conftest import Database, database_project
 from tests.integration.test_runner_identity import serve_local
@@ -204,7 +207,9 @@ def workflow_runtime(database: Database) -> Iterator[str]:
 
 
 @contextmanager
-def portal(database: Database, directory: Path, opa: str) -> Iterator[str]:
+def portal(
+    database: Database, directory: Path, opa: str, *, demo: bool = False
+) -> Iterator[str]:
     with socket(AF_INET, SOCK_STREAM) as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen(8)
@@ -226,6 +231,9 @@ def portal(database: Database, directory: Path, opa: str) -> Iterator[str]:
                 {"team": TEAMS["platform"], "id": user},
             )
         provision_registry(database)
+        if demo:
+            provision(database.engines["migration"])
+            register_gauges(database.engines["control"])
         key, cert = directory / "local.key", directory / "local.crt"
         run(
             [
@@ -282,18 +290,26 @@ def portal(database: Database, directory: Path, opa: str) -> Iterator[str]:
 
 
 if __name__ == "__main__":
+    demo = argv[1:] == ["--demo"]
     with (
         TemporaryDirectory(prefix="agentops-e2e-") as temporary,
         database_project() as database,
     ):
         with (
+            dashboard() if demo else nullcontext() as evidence,
             workflow_runtime(database) as opa,
-            portal(database, Path(temporary), opa) as origin,
+            portal(database, Path(temporary), opa, demo=demo) as origin,
         ):
             run(
                 ["pnpm", "--filter", "@agentops/web-portal", "run", "e2e"],
                 cwd=ROOT,
-                env={**os.environ, "AGENTOPS_E2E_ORIGIN": origin},
+                env={
+                    **os.environ,
+                    "AGENTOPS_E2E_ORIGIN": origin,
+                    "AGENTOPS_E2E_DEMO": "1" if demo else "0",
+                },
                 check=True,
                 timeout=180,
             )
+            if evidence is not None:
+                verify(database.engines["migration"], evidence)

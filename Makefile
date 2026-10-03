@@ -44,7 +44,7 @@ db-upgrade:
 db-seed-identity:
 	PYTHONPATH=.:packages/domain-models:packages/telemetry $(PY_RUN) python -m scripts.seed_local_identity
 
-.PHONY: telemetry-up telemetry-down telemetry-test portal-build portal-contract portal-contract-check portal-e2e
+.PHONY: telemetry-up telemetry-down telemetry-test portal-build portal-contract portal-contract-check portal-e2e reference-test
 telemetry-up telemetry-down: check-config
 	$(PY_RUN) python -m scripts.local_observability $@
 
@@ -134,6 +134,8 @@ integration: check-config
 
 e2e: portal-e2e
 
-demo:
-	@echo "demo requires the reference agents and fixtures from AO-020." >&2
-	@exit 1
+demo: portal-build check-config
+	PYTHONPATH=.:packages/domain-models:packages/telemetry:packages/model-providers:apps/control-api:services/tool-gateway:services/workflow-worker $(PY_RUN) python -m scripts.portal_e2e --demo
+
+reference-test: check-config
+	$(PY_RUN) pytest tests/security/test_reference_agents.py

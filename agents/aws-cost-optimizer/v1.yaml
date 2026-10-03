@@ -1,0 +1,23 @@
+apiVersion: agentops.io/v1
+kind: Agent
+metadata:
+  name: aws-cost-optimizer
+spec:
+  description: Assess synthetic cost and inventory data.
+  instructions: Compare aggregate costs and approved inventory. Recommend follow-up checks and avoid claiming savings.
+  model:
+    provider: fake
+    model: demo-v1
+  identityProfile: demo-aws-cost-optimizer
+  policy: demo-aws-cost-optimizer
+  tools:
+    - name: aws.cost.get_usage
+      version: 1
+    - name: aws.ec2.list_instances
+      version: 1
+  limits:
+    maxToolCalls: 3
+    maxModelTurns: 4
+    maxTotalTokens: 16000
+    maxActiveSeconds: 120
+    maxElapsedSeconds: 900

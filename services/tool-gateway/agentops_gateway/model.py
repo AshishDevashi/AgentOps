@@ -98,7 +98,13 @@ def complete(
         )
         feedback = tuple(item for item in reversed(context_items) if len(item) <= 4096)
         prompt = Prompt(
-            manifest.spec.instructions, run.task_redacted, tools, denials, feedback
+            manifest.spec.instructions,
+            run.task_redacted,
+            tools,
+            denials,
+            feedback,
+            scenario=manifest.metadata.name,
+            turn=session["turn"],
         )
         body_size = (
             len(

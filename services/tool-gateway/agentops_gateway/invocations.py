@@ -17,6 +17,7 @@ from agentops_domain.tools import (
     validate_call,
 )
 from agentops_domain.wire import strict_json
+from agentops_telemetry.runtime import count
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy import Connection, Engine, RowMapping, text
@@ -308,14 +309,14 @@ def journal(
             if installed is None:
                 raise Rejected("unknown_tool_version")
             call = candidate
-            count = conn.execute(
+            used = conn.execute(
                 text("""
                   SELECT count(*) FROM agentops.execution_steps
                   WHERE execution_id=:execution AND kind='tool.decision'
                 """),
                 values,
             ).scalar_one()
-            budget = Limits.model_validate(run["limits"]).max_tool_calls - count
+            budget = Limits.model_validate(run["limits"]).max_tool_calls - used
             state, reasons = evaluate(
                 settings, proposal, run, call, installed, budget=budget
             )

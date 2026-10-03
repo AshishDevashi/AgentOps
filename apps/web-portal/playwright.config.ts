@@ -6,7 +6,7 @@ if (!baseURL || !/^https:\/\/127\.0\.0\.1:\d+$/.test(baseURL)) {
 }
 
 export default defineConfig({
-  testDir: "./e2e",
+  testDir: process.env.AGENTOPS_E2E_DEMO === "1" ? "./demo" : "./e2e",
   workers: 1,
   timeout: 30_000,
   use: { baseURL, ignoreHTTPSErrors: true },

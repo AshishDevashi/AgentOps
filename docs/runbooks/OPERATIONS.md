@@ -145,3 +145,13 @@ The portal fetches the API through the same origin. For browser acceptance
 checks, install the pinned Chromium runtime with
 `pnpm --filter @agentops/web-portal exec playwright install chromium`,
 then run `make e2e`.
+
+## Reference demonstration
+
+After `make bootstrap` and the pinned Chromium installation, run
+`make demo`. It starts disposable loopback services, uses the checked-in
+synthetic operator and approver, and publishes the five reference
+manifests through the Control API. It verifies authorized reads, a
+forbidden resource, an independently approved synthetic remediation, a
+rejected remediation, the audit event, and the corresponding trace and
+metric. The disposable fixtures and dashboard data are removed afterward.

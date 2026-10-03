@@ -29,3 +29,6 @@ credentials.
 - AO-019 implemented and locally verified. The portal connects execution
   management, resumable SSE, independent approval, audit, policy preview,
   team settings, and model usage to the scoped APIs.
+- AO-020 implemented and locally verified. All five manifests publish
+  and execute with scoped synthetic adapters. The demo verified the
+  forbidden resource, rejected remediation, audit record, trace, and metric.

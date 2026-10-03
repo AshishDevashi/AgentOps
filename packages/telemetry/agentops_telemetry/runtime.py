@@ -89,6 +89,7 @@ HISTOGRAMS = {
     name: METER.create_histogram("agentops_" + name) for name in HISTOGRAM_LABELS
 }
 _service: str | None = None
+_logger: LoggerProvider | None = None
 
 
 def accepted(expected: tuple[str, ...], attributes: dict[str, str]) -> bool:
@@ -205,7 +206,7 @@ def event(
 
 def configure(service: str) -> bool:
     """Start bounded exporters only for a configured private collector origin."""
-    global _service
+    global _service, _logger
     endpoint = os.environ.get("AGENTOPS_OTLP_ORIGIN")
     if _service:
         return _service == service and endpoint is not None
@@ -228,6 +229,7 @@ def configure(service: str) -> bool:
         }
     )
     requests = import_module("requests")
+    headers = {"Content-Type": "application/x-protobuf"}
 
     def http_session() -> Any:
         session = requests.Session()
@@ -238,7 +240,10 @@ def configure(service: str) -> bool:
     tracer.add_span_processor(
         BatchSpanProcessor(
             OTLPSpanExporter(
-                endpoint + "/v1/traces", timeout=2, session=http_session()
+                endpoint + "/v1/traces",
+                timeout=2,
+                session=http_session(),
+                headers=headers,
             ),
             max_queue_size=256,
             max_export_batch_size=64,
@@ -247,7 +252,9 @@ def configure(service: str) -> bool:
     )
     trace.set_tracer_provider(tracer)
     reader = PeriodicExportingMetricReader(
-        OTLPMetricExporter(endpoint + "/v1/metrics", timeout=2, session=http_session()),
+        OTLPMetricExporter(
+            endpoint + "/v1/metrics", timeout=2, session=http_session(), headers=headers
+        ),
         export_interval_millis=5000,
         export_timeout_millis=3000,
     )
@@ -257,11 +264,28 @@ def configure(service: str) -> bool:
     logger = LoggerProvider(resource=resource)
     logger.add_log_record_processor(
         BatchLogRecordProcessor(
-            OTLPLogExporter(endpoint + "/v1/logs", timeout=2, session=http_session()),
+            OTLPLogExporter(
+                endpoint + "/v1/logs",
+                timeout=2,
+                session=http_session(),
+                headers=headers,
+            ),
             max_queue_size=256,
             max_export_batch_size=64,
             schedule_delay_millis=1000,
         )
     )
     LOG.addHandler(LoggingHandler(logger_provider=logger))
+    _logger = logger
     return True
+
+
+def shutdown() -> None:
+    tracer = trace.get_tracer_provider()
+    meter = metrics.get_meter_provider()
+    if _logger is not None:
+        _logger.shutdown()
+    if isinstance(tracer, TracerProvider):
+        tracer.shutdown()
+    if isinstance(meter, MeterProvider):
+        meter.shutdown()

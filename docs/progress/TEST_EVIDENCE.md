@@ -173,3 +173,17 @@ permissions are NOT RUN.
   handling, and redundant reads exhausting the real request quota. The
   revised browser client resumes the prior cursor and uses committed SSE
   frames to update state without redundant reads.
+
+## AO-020
+
+- PASS `make reference-test` (5 tests in 0.09 s) and `make test` (69
+  non-Docker tests).
+- PASS `make demo`. One Chromium journey passed in 20.3 s. It published
+  five agents and ran all five positive synthetic scenarios, a forbidden
+  resource, and rejected remediation. The verification found the committed
+  audit event, the chosen execution trace in Tempo, and the fake remediation
+  dispatch counter in Prometheus via Grafana.
+- PASS `make gateway-test` (2 tests in 11.21 s), lint, and type checks.
+  The initial negative demo exposed a telemetry name collision. The
+  transaction rolled back and no tool dispatched. The fix restored the
+  committed denial and structured model feedback.
