@@ -134,6 +134,10 @@ def consume_approval(
         or not run["within_time"]
     ):
         return False
+    if not conn.execute(
+        text("SELECT agentops.lock_dispatch_approver(:id)"), {"id": row["id"]}
+    ).scalar_one():
+        return False
     set_approval_state(conn, proposal, run, row["id"], "CONSUMED")
     return True
 

@@ -32,3 +32,7 @@ credentials.
 - AO-020 implemented and locally verified. All five manifests publish
   and execute with scoped synthetic adapters. The demo verified the
   forbidden resource, rejected remediation, audit record, trace, and metric.
+- AO-021 implemented and locally verified. Dispatch locks the live independent
+  approver before consuming approval. Policy activation audits each
+  invalidation and wakes the affected workflow. The regression covers team
+  boundaries, races, malformed tool responses, and transaction rollback.

@@ -147,7 +147,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Threat matrix, race and cross-team tests.
 - Acceptance: All mandatory negative scenarios pass.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified. See the [security regression matrix](security/REGRESSION_MATRIX.md) and [batch evidence](progress/TEST_EVIDENCE.md#ao-021).
 
 ## AO-022 — Terraform bootstrap/network
 - Dependencies: 001

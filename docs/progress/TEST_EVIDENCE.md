@@ -187,3 +187,14 @@ permissions are NOT RUN.
   The initial negative demo exposed a telemetry name collision. The
   transaction rolled back and no tool dispatched. The fix restored the
   committed denial and structured model feedback.
+
+## AO-021
+
+- PASS `make security-regression`. 78 checks passed in 22.43 s. Covered
+  stale policy and disabled agents, racing approval and cancellation,
+  cross-team reads, audit failure rollback, schema-invalid tool output,
+  and redaction of credential-like tool output.
+- PASS `make db-test` (5 tests in 6.66 s), including clean upgrade,
+  downgrade and reapply. PASS `make policy-test` (7 tests in 14.79 s).
+- PASS `make lint typecheck security` and `git diff --check`. Gitleaks
+  found no leaks and the Python and pnpm audits found no known vulnerabilities.

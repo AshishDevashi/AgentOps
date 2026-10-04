@@ -29,7 +29,7 @@ from agentops_api.records import (
     revision_header,
 )
 from database.connection import set_scope, transaction
-from database.events import append_audit
+from database.events import append_audit, enqueue
 
 router = APIRouter(prefix="/api/v1/policies")
 READ_ROLES = {"admin", "auditor"}
@@ -336,10 +336,27 @@ def activate(
             .mappings()
             .one()
         )
-        conn.execute(
-            text("SELECT agentops.invalidate_policy_approvals(:team,:id)"),
+        invalidated = conn.execute(
+            text("SELECT * FROM agentops.invalidate_policy_approvals(:team,:id)"),
             {"team": team, "id": policy_id},
-        )
+        ).all()
+        for approval, execution, trace_id in invalidated:
+            append_audit(
+                conn,
+                action="approval.invalidated",
+                resource_type="approval",
+                resource_id=approval,
+                execution_id=execution,
+                trace_id=trace_id,
+                metadata={"epoch": epoch, "reason_codes": ["policy_epoch_changed"]},
+            )
+            enqueue(
+                conn,
+                team=team,
+                aggregate=execution,
+                kind="approval.updated",
+                payload={"approval_id": str(approval)},
+            )
         result = PolicyView.model_validate(dict(updated))
         append_audit(
             conn,

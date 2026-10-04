@@ -44,7 +44,7 @@ db-upgrade:
 db-seed-identity:
 	PYTHONPATH=.:packages/domain-models:packages/telemetry $(PY_RUN) python -m scripts.seed_local_identity
 
-.PHONY: telemetry-up telemetry-down telemetry-test portal-build portal-contract portal-contract-check portal-e2e reference-test
+.PHONY: telemetry-up telemetry-down telemetry-test portal-build portal-contract portal-contract-check portal-e2e reference-test security-regression
 telemetry-up telemetry-down: check-config
 	$(PY_RUN) python -m scripts.local_observability $@
 
@@ -139,3 +139,6 @@ demo: portal-build check-config
 
 reference-test: check-config
 	$(PY_RUN) pytest tests/security/test_reference_agents.py
+
+security-regression: check-config
+	$(PY_RUN) pytest tests/security tests/integration/test_security_regression.py tests/integration/test_gateway_invocation.py tests/integration/test_dispatch.py tests/integration/test_human_approval.py
