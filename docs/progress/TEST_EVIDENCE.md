@@ -198,3 +198,45 @@ permissions are NOT RUN.
   downgrade and reapply. PASS `make policy-test` (7 tests in 14.79 s).
 - PASS `make lint typecheck security` and `git diff --check`. Gitleaks
   found no leaks and the Python and pnpm audits found no known vulnerabilities.
+
+## AO-022
+
+- PASS `make infra-check`. Recursive format checks and provider-locked
+  validation passed for the bootstrap and staging roots. One bootstrap and
+  eight staging mock plans passed. Cases assert object encryption, bucket
+  access policy, tier placement, runner network restrictions, exact IAM
+  bindings, image controls, and budget alerts. Negative plans rejected
+  wildcard roles, unpinned task definitions, duplicate zones and a zero budget.
+- PASS Trivy 0.77.0 embedded policy gate. Zero high or critical findings.
+  An unfiltered scan reported one low finding (AWS-0089, state bucket
+  access logging). The AO-025 audit review owns state access logging.
+- An initial mock assertion treated a set as an indexable list. Corrected
+  the assertion and reran both roots with the read-only signed locks.
+- NOT RUN live S3 backend initialization, an AWS plan, an apply, policy
+  simulation, resource provisioning, and effective AWS validation.
+
+## Batch 02 final regression
+
+Integration and browser tests used Docker Desktop ARM64, real local
+PostgreSQL, Keycloak, OPA and Temporal, and fake model and tool providers.
+Tests that exercise AWS SDK calls use strict request stubs.
+
+| Command | Result |
+|---|---|
+| `make bootstrap lint typecheck` | PASS. Frozen dependency locks, Ruff, ESLint, Prettier, actionlint, mypy on 107 sources, and TypeScript. |
+| `make test` | PASS. 69 passed, 37 deselected in 3.89 s. |
+| `make compose-config` and `make integration` | PASS. 37 integration tests in 172.37 s, including disposable Compose startup, platform and network isolation, shutdown, restart and database persistence. |
+| `make db-test identity-test registry-test tool-test policy-test` | PASS. 5, 7, 11, 10 and 7 checks respectively. |
+| `make events-test execution-test runner-test model-test workflow-test` | PASS. 7, 3, 8, 4 and 2 checks respectively. |
+| `make gateway-test approval-test dispatch-test aws-tool-test` | PASS. 2, 2, 2 and 9 checks respectively. |
+| `make telemetry-test reference-test security-regression` | PASS. 3, 5 and 78 checks respectively. Security regression completed in 22.09 s. |
+| `make portal-contract-check portal-build` | PASS. Generated API artifacts matched and Vite built the production bundle. |
+| `make e2e` | PASS. Three Chromium tests in 30.1 s. Earlier attempts exposed a stale queue selection and the test browser's team-switch redirect. The test now follows the exact approval from the current execution. See `43204b1`. |
+| `make demo` | PASS. One Chromium scenario in 21.0 s covered all five agents, a forbidden resource, approved and rejected remediation, and the committed audit, Tempo trace and Prometheus counter through Grafana. Disposable data was removed. |
+| `make infra-check` | PASS. Two roots validated, nine mock plan cases passed, and zero high or critical Trivy findings. |
+| `make security` | PASS. Gitleaks found no leaks in history and staged and unstaged changes. Python and pnpm dependency scans found no known vulnerabilities. |
+| Hosted CI, native Linux, live model providers and AWS staging | NOT RUN. |
+| Checkout-wide destructive reset | NOT RUN. The tests cleaned up only disposable fixtures. |
+
+Starlette emits a TestClient deprecation warning for HTTPX. Targeted test
+counts overlap with the unit and integration suites.

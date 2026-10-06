@@ -142,3 +142,26 @@ reference-test: check-config
 
 security-regression: check-config
 	$(PY_RUN) pytest tests/security tests/integration/test_security_regression.py tests/integration/test_gateway_invocation.py tests/integration/test_dispatch.py tests/integration/test_human_approval.py
+
+.PHONY: infra-fmt infra-validate infra-plan infra-security infra-check
+infra-fmt:
+	terraform fmt -check -recursive infrastructure/terraform
+
+infra-validate:
+	sh scripts/terraform_check.sh validate
+
+infra-plan:
+	sh scripts/terraform_check.sh plan
+
+infra-security:
+	@test "$$(trivy --version | head -n 1)" = "Version: 0.77.0" || { echo "Install Trivy 0.77.0." >&2; exit 1; }
+	@cache_dir="$$(mktemp -d)" || exit 1; \
+	trap 'rm -rf "$$cache_dir"' EXIT; \
+	TF_VAR_account_id=123456789012 TF_VAR_bucket_name=agentops-synthetic-state TF_VAR_region=eu-west-2 \
+	TF_VAR_availability_zones='["eu-west-2a","eu-west-2b"]' TF_VAR_budget_amount_usd=100 TF_VAR_budget_email=operator@example.invalid \
+	TF_VAR_gateway_target_roles='["arn:aws:iam::123456789012:role/agentops-sandbox/read-only"]' \
+	TF_VAR_runner_task_definition_arn=arn:aws:ecs:eu-west-2:123456789012:task-definition/agentops-staging-runner:7 \
+	trivy --cache-dir "$$cache_dir" config --skip-check-update --tf-exclude-downloaded-modules --severity HIGH,CRITICAL --exit-code 1 infrastructure/terraform
+
+infra-check: infra-fmt infra-security
+	sh scripts/terraform_check.sh verify

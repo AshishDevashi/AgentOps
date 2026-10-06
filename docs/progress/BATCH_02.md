@@ -36,3 +36,44 @@ credentials.
   approver before consuming approval. Policy activation audits each
   invalidation and wakes the affected workflow. The regression covers team
   boundaries, races, malformed tool responses, and transaction rollback.
+- AO-022 implemented and locally verified. The separate state bootstrap
+  prepares KMS-encrypted, versioned state. Staging configures native S3
+  locking, two-zone private routing, service endpoints, immutable ECR,
+  budget alerts, and scoped task roles. Mock plans and the pinned Trivy
+  gate passed. Human infrastructure review remains pending.
+
+## Local commits
+
+| Ticket | Commit |
+|---|---|
+| AO-013 | `4dc90c7` |
+| AO-014 | `55a79e6` |
+| AO-015 | `c24f25a` |
+| AO-016 | `6d609b6` |
+| AO-017 | `6449806` |
+| AO-018 | `a7f964e` |
+| AO-019 | `f63faff`, with browser fixture correction `43204b1` |
+| AO-020 | `bd4e12c` |
+| AO-021 | `71e815b` |
+| AO-022 | `feat(AO-022): add credential-free Terraform foundation` |
+
+The aggregate branch is `batch-02/security-and-application`.
+No Terraform state backend was initialized, no resources were provisioned,
+and no commits were pushed.
+
+## Remaining gates
+
+- AO-023 can proceed after human review and approval of the Batch 02
+  handoff. AO-010 and AO-022 have local evidence. Exercise private placement,
+  internal TLS, per-service roles and credentials, and approved egress.
+- AO-024 waits for AO-023. Define GitHub OIDC trust, separate plan and deploy
+  authorities, digest deployment, and migration and rollback gates.
+- AO-025 waits for AO-023. AO-017 supplies telemetry. Review archive,
+  CloudTrail state access auditing, alarm delivery and restore evidence.
+- AO-026 waits for AO-024 and AO-025. AO-016 has SDK-stub evidence.
+  Require explicit sandbox authorization and verify real identities, trust,
+  network reachability, direct runner denial, and CloudTrail correlation.
+- AO-027 waits for AO-026. AO-021 supplies security regression evidence.
+  Run load, resilience, and recovery benchmarks.
+- AO-028 waits for AO-027. Complete clean install, hosted validation,
+  security review, evidence, and human release approval.

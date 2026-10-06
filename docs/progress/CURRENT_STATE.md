@@ -2,12 +2,12 @@
 
 | Field | State |
 |---|---|
-| Current ticket | AO-022 Terraform bootstrap and network |
-| Completed tickets | AO-001 through AO-021 locally verified. AO-001 and AO-002 accepted by the owner. |
-| Pending tickets | AO-022 authorized. |
-| Latest Git commit | HEAD, `feat(AO-021): verify revocation and fail-closed dispatch` |
-| Architecture decisions | ADR-001 through ADR-019 preserved. Dispatch checks the live independent approver and policy revision in the claim transaction. |
-| Test status | 78 security checks passed. Database migration and OPA checks passed. |
-| Known defects | Starlette emits an HTTPX TestClient deprecation warning. |
-| Unresolved blockers | No local batch blocker. Hosted CI, native Linux, live model providers, and AWS staging remain unverified. |
-| Next action | Verify the state bootstrap, VPC, endpoints, ECR, budget, and IAM modules with credential-free plans and static scanning. |
+| Current ticket | Batch 02 complete through the AO-022 local verification boundary. |
+| Completed tickets | AO-001 through AO-022 locally verified. AO-001 and AO-002 accepted by the owner. |
+| Pending tickets | AO-023 through AO-028. Human review and further authorization are pending. |
+| Latest Git commit | HEAD, `feat(AO-022): add credential-free Terraform foundation` |
+| Architecture decisions | ADR-001 through ADR-019 preserved. The gateway exclusively dispatches tool calls. The runner bootstrap task has no identity permissions. |
+| Test status | 69 non-Docker, 37 integration, 78 security regression, 3 portal browser and 9 Terraform mock plan cases passed. See the batch evidence for related targeted checks. |
+| Known defects | Starlette emits an HTTPX TestClient deprecation warning. Trivy reports a low-severity state bucket access logging finding. |
+| Unresolved blockers | No local batch blocker. Hosted CI, native Linux execution, live model providers, real AWS IAM, and the live staging plan remain unverified. |
+| Next action | Submit Batch 02 for human review. AO-023 is the next implementation ticket after authorization. |

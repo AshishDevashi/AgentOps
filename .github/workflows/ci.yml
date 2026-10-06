@@ -55,3 +55,28 @@ jobs:
       - run: make portal-contract-check
       - run: pnpm --filter @agentops/web-portal exec playwright install --with-deps chromium
       - run: make e2e
+
+  infrastructure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Terraform and Trivy
+        shell: bash
+        run: |
+          tools_dir="$(mktemp -d)"
+          cd "$tools_dir" || exit 1
+          curl -fsSL --retry 3 --output terraform.zip \
+            https://releases.hashicorp.com/terraform/1.14.8/terraform_1.14.8_linux_amd64.zip
+          curl -fsSL --retry 3 --output trivy.tar.gz \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          sha256sum --check <<'CHECKSUMS'
+          56a5d12f47cbc1c6bedb8f5426ae7d5df984d1929572c24b56f4c82e9f9bf709  terraform.zip
+          c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tar.gz
+          CHECKSUMS
+          unzip -q terraform.zip terraform
+          tar -xzf trivy.tar.gz trivy
+          echo "$tools_dir" >> "$GITHUB_PATH"
+      - run: make infra-check

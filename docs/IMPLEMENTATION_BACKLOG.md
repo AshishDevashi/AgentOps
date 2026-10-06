@@ -154,7 +154,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Remote state, VPC, endpoints, ECR, budget and IAM modules.
 - Acceptance: fmt/validate/plan; human review no apply.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified using credential-free plans. Human review and a live AWS plan are pending. See the [Terraform foundation](../infrastructure/terraform/README.md) and [batch evidence](progress/TEST_EVIDENCE.md#ao-022).
 
 ## AO-023 — Terraform compute/data
 - Dependencies: 022,010

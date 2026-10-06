@@ -11,7 +11,7 @@ Approved architectural direction and detailed design baseline v1.0 (2026-12-01).
 - docs/PRODUCT_REQUIREMENTS.md and SRS.md: scope and requirements.
 - docs/SYSTEM_ARCHITECTURE.md, DOMAIN_MODELS.md, DATABASE_SCHEMA.md, API_CONTRACTS.md: architectural and interface baseline.
 - docs/specifications/: runtime, identity, gateway, policies, approvals, telemetry, UI, cloud and engineering rules.
-- contracts/: illustrative declarative manifests and normative interface details in Markdown. Executable OpenAPI, JSON Schema and migrations are implementation deliverables, not present yet.
+- contracts/: declarative manifests, interface specifications, OpenAPI, and JSON Schema.
 - docs/adr/: approved decisions and proposed defaults.
 - docs/IMPLEMENTATION_BACKLOG.md: dependency-ordered work.
 - docs/TESTING_STRATEGY.md and DEFINITION_OF_DONE.md: release gates.
@@ -80,3 +80,27 @@ Batch 01 adds the local Control API, private gateway, and Temporal worker.
 Follow the [core platform runbook](docs/runbooks/OPERATIONS.md#run-the-local-core-platform)
 for loopback configuration, migrations, and startup. Verification results
 are recorded in [batch test evidence](docs/progress/TEST_EVIDENCE.md).
+
+## Local demonstration
+
+With Docker running and the foundation tools installed, run:
+
+```sh
+make bootstrap
+pnpm --filter @agentops/web-portal exec playwright install chromium
+make demo
+```
+
+The demo starts disposable loopback services, registers and runs five
+synthetic agents, and verifies approval, denial, audit, trace, and metric
+evidence. See the [operations runbook](docs/runbooks/OPERATIONS.md#reference-demonstration)
+for reproduction details. To use the portal interactively, follow the
+[local portal setup](docs/runbooks/OPERATIONS.md#local-portal).
+
+## Terraform foundation
+
+`make infra-check` checks formatting, security configuration, and mock plans
+for the sandbox state and network roots. It uses Terraform 1.14.8, locked
+AWS provider 6.74.0, and Trivy 0.77.0. See the
+[Terraform foundation runbook](infrastructure/terraform/README.md) for
+the state layout, endpoint boundaries, and staging review gates.
