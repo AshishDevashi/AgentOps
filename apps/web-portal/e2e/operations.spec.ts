@@ -42,12 +42,13 @@ async function startExecution(page: Page, label: string) {
   await expect(state(page)).toHaveText("waiting approval", { timeout: 12_000 });
 }
 
-async function review(page: Page) {
-  await menu(page, "Approvals").click();
-  await page
-    .getByRole("link", { name: "aws.ec2.list_instances", exact: true })
-    .first()
-    .click();
+async function review(page: Page, executionUrl: string) {
+  await page.goto(executionUrl);
+  const request = page
+    .getByRole("listitem")
+    .filter({ has: page.getByText("Approval", { exact: true }) })
+    .filter({ has: page.getByText("pending", { exact: true }) });
+  await request.getByRole("link", { name: "Open approval" }).click();
   await expect(
     page.getByRole("heading", { name: "Arguments for review" }),
   ).toBeVisible();
@@ -87,7 +88,7 @@ test("independent approval, stale decision, reconnect, expiry and cancellation",
       0,
     );
 
-    await review(approver);
+    await review(approver, page.url());
     await approver
       .getByRole("button", { name: "Approve", exact: true })
       .click();
@@ -107,7 +108,7 @@ test("independent approval, stale decision, reconnect, expiry and cancellation",
     ).toBeVisible();
 
     await startExecution(page, "stale review");
-    await review(approver);
+    await review(approver, page.url());
     await approver
       .getByRole("button", { name: "Approve", exact: true })
       .click();
@@ -115,13 +116,17 @@ test("independent approval, stale decision, reconnect, expiry and cancellation",
       .getByRole("dialog")
       .getByLabel("Reason")
       .fill("Stale synthetic approval");
+    const approvalUrl = approver.url();
     const competing = await reviewer.newPage();
     try {
-      await competing.goto(approver.url());
+      await competing.goto("/");
       await competing
         .getByRole("combobox", { name: "Team" })
         .selectOption({ label: "Platform" });
-      await review(competing);
+      await competing.goto(approvalUrl);
+      await expect(
+        competing.getByRole("heading", { name: "Arguments for review" }),
+      ).toBeVisible();
       await competing
         .getByRole("button", { name: "Reject", exact: true })
         .click();
@@ -147,7 +152,7 @@ test("independent approval, stale decision, reconnect, expiry and cancellation",
     );
 
     await startExecution(page, "expired review");
-    await review(approver);
+    await review(approver, page.url());
     await expect(state(approver)).toHaveText("expired", { timeout: 20_000 });
     await expect(
       approver.getByRole("button", { name: "Approve", exact: true }),
