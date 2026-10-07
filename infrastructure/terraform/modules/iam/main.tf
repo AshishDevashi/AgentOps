@@ -70,15 +70,12 @@ resource "aws_iam_role_policy" "execution" {
       {
         Effect   = "Allow"
         Action   = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
-        Resource = var.repository_arns
+        Resource = [for arn in var.repository_arns : arn if endswith(arn, "/runner")]
       },
       {
-        Effect = "Allow"
-        Action = ["logs:CreateLogStream", "logs:PutLogEvents"]
-        Resource = [
-          for service in ["control-api", "web-portal", "workflow-worker", "tool-gateway", "runner"] :
-          "arn:aws:logs:${var.region}:${var.account_id}:log-group:/agentops/${var.name}/${service}:log-stream:*"
-        ]
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "arn:aws:logs:${var.region}:${var.account_id}:log-group:/agentops/${var.name}/runner:log-stream:*"
       }
     ]
   })
@@ -107,6 +104,23 @@ resource "aws_iam_role_policy" "launcher" {
     Statement = [
       local.runner_launch_statement,
       {
+        Effect   = "Allow"
+        Action   = "ecs:DescribeTasks"
+        Resource = "arn:aws:ecs:${var.region}:${var.account_id}:task/${var.name}/*"
+      },
+      {
+        Effect    = "Allow"
+        Action    = "ecs:StopTask"
+        Resource  = "arn:aws:ecs:${var.region}:${var.account_id}:task/${var.name}/*"
+        Condition = { StringEquals = { "aws:ResourceTag/AgentOpsManaged" = "runner" } }
+      },
+      {
+        Effect    = "Allow"
+        Action    = "ecs:TagResource"
+        Resource  = "arn:aws:ecs:${var.region}:${var.account_id}:task/${var.name}/*"
+        Condition = { StringEquals = { "ecs:CreateAction" = "RunTask", "aws:RequestTag/AgentOpsManaged" = "runner" } }
+      },
+      {
         Effect    = "Allow"
         Action    = "iam:PassRole"
         Resource  = [aws_iam_role.task["runner-bootstrap"].arn, aws_iam_role.execution.arn]
@@ -122,4 +136,8 @@ output "role_arns" {
     { for name, role in aws_iam_role.task : name => role.arn },
     { execution = aws_iam_role.execution.arn },
   )
+}
+
+output "runner_role_id" {
+  value = aws_iam_role.task["runner-bootstrap"].unique_id
 }

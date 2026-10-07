@@ -75,3 +75,50 @@ variable "runner_task_definition_arn" {
     error_message = "Pin a specific revision of the staging runner task definition in the sandbox account."
   }
 }
+
+variable "workloads" {
+  type = object({
+    domain                   = string
+    acm_certificate_arn      = string
+    ingress_cidrs            = set(string)
+    oidc_issuer              = string
+    oidc_client_id           = string
+    postgres_engine_version  = string
+    final_snapshot           = bool
+    cpu_architecture         = string
+    workload_ca_pem          = string
+    enable_ecs_bootstrap     = optional(bool, false)
+    allowed_models           = optional(list(object({ provider = string, model = string })), [])
+    openai_origin            = optional(string)
+    desired_count            = number
+    image_digests            = map(string)
+    secret_arns              = map(map(string))
+    temporal_namespace       = string
+    workload_tls_server_name = string
+    private_egress_group_id  = optional(string)
+    private_egress_proxy     = optional(string)
+  })
+  default = null
+  validation {
+    condition = var.workloads == null ? true : (
+      can(regex("^[a-z0-9]([a-z0-9.-]*[a-z0-9])$", var.workloads.domain)) &&
+      can(regex("^arn:aws:acm:[a-z0-9-]+:[0-9]{12}:certificate/[a-z0-9-]+$", var.workloads.acm_certificate_arn)) &&
+      can(regex("^https://[a-z0-9][a-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._/-]+)?$", var.workloads.oidc_issuer)) &&
+      length(var.workloads.oidc_client_id) > 0 &&
+      can(regex("^17\\.[0-9]+$", var.workloads.postgres_engine_version)) &&
+      contains(["ARM64", "X86_64"], var.workloads.cpu_architecture) &&
+      contains([0, 1, 2], var.workloads.desired_count) &&
+      (var.workloads.desired_count == 0 || var.workloads.enable_ecs_bootstrap) &&
+      length(var.workloads.ingress_cidrs) > 0 &&
+      alltrue([for cidr in var.workloads.ingress_cidrs : can(cidrnetmask(cidr)) && cidr != "0.0.0.0/0"]) &&
+      alltrue([for digest in values(var.workloads.image_digests) : can(regex("^sha256:[0-9a-f]{64}$", digest))]) &&
+      alltrue(flatten([for references in values(var.workloads.secret_arns) : [
+        for arn in values(references) : can(regex("^arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+$", arn))
+      ]])) &&
+      can(regex("^[a-z0-9-]{1,64}$", var.workloads.temporal_namespace)) &&
+      can(regex("^[a-z0-9][a-z0-9.-]+$", var.workloads.workload_tls_server_name)) &&
+      ((var.workloads.private_egress_group_id == null) == (var.workloads.private_egress_proxy == null))
+    )
+    error_message = "Supply reviewed HTTPS/OIDC, bounded ingress, digest images, approved secret references, distinct workload configuration and a paired egress proxy."
+  }
+}

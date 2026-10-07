@@ -13,10 +13,10 @@ run "staging_defaults" {
     condition = (
       length(output.network.public_subnets) == 2 &&
       length(output.network.private_subnets) == 2 &&
-      length(output.container_repositories) == 5 &&
+      length(output.container_repositories) == 14 &&
       contains(keys(output.task_role_arns), "runner-bootstrap")
     )
-    error_message = "Two-zone placement, five repositories, and a separate bootstrap role are required."
+    error_message = "Two-zone placement, the required image repositories, and a separate bootstrap role are required."
   }
 }
 
@@ -64,7 +64,7 @@ run "runner_network_isolation" {
       length(aws_default_security_group.closed.ingress) == 0 &&
       length(aws_default_security_group.closed.egress) == 0 &&
       toset([for link in values(local.endpoint_clients) : link[1] if link[0] == "runner"]) == toset(["artifact"]) &&
-      aws_vpc_security_group_egress_rule.runner_gateway.to_port == 443 &&
+      aws_vpc_security_group_egress_rule.runner_gateway.to_port == 8443 &&
       alltrue([for endpoint in aws_vpc_endpoint.interface : endpoint.private_dns_enabled]) &&
       aws_flow_log.main.traffic_type == "ALL"
     )

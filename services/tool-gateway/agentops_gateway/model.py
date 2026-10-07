@@ -1,17 +1,27 @@
 """Private model proxy with transactional token reservation."""
 
 import json
+import os
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from time import monotonic
+from urllib.parse import urlsplit
 from uuid import UUID
 
-from agentops_domain.manifest import Limits, Manifest, StrictModel
+from agentops_domain.manifest import (
+    Limits,
+    Manifest,
+    StrictModel,
+    configured_model_catalog,
+)
 from agentops_domain.runner import Final, ToolCall
 from agentops_domain.tools import CATALOG, ToolValidationError, validate_call
+from agentops_domain.wire import is_endpoint
 from agentops_models.adapters import (
+    Bedrock,
     Fake,
     InvalidOutput,
+    OpenAICompatible,
     Prompt,
     Provider,
     ProviderUnavailable,
@@ -43,6 +53,36 @@ class Price(StrictModel):
 
 def local_models() -> Registry:
     return {("fake", "demo-v1"): Fake()}
+
+
+def deployed_models() -> Registry:
+    adapters: dict[tuple[str, str], Provider] = {}
+    for provider, model in configured_model_catalog(
+        os.environ.get("AGENTOPS_ALLOWED_MODELS", "[]")
+    ):
+        if provider == "bedrock":
+            region = os.environ["AWS_REGION"]
+            adapters[(provider, model)] = Bedrock.regional(
+                region, frozenset({region}), 30
+            )
+        elif provider == "openai_compatible":
+            proxy = os.environ["AGENTOPS_EGRESS_PROXY"]
+            if (
+                not proxy.startswith("https://")
+                or not is_endpoint(proxy)
+                or urlsplit(proxy).path
+            ):
+                raise ValueError(
+                    "Use a fixed HTTPS egress proxy for the external model."
+                )
+            origin = os.environ["AGENTOPS_OPENAI_ORIGIN"]
+            adapters[(provider, model)] = OpenAICompatible(
+                origin + "/v1",
+                origin,
+                os.environ["AGENTOPS_OPENAI_API_KEY"],
+                proxy=proxy,
+            )
+    return adapters
 
 
 def complete(

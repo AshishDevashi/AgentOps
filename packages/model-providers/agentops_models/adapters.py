@@ -152,6 +152,8 @@ class OpenAICompatible:
         allowed_origin: str,
         api_key: str,
         transport: httpx.BaseTransport | None = None,
+        *,
+        proxy: str | None = None,
     ) -> None:
         address = urlsplit(base)
         approved = urlsplit(allowed_origin)
@@ -172,6 +174,7 @@ class OpenAICompatible:
         self.endpoint = base.rstrip("/") + "/chat/completions"
         self._key = api_key
         self.transport = transport
+        self.proxy = proxy
 
     def complete(
         self, model: str, prompt: Prompt, maximum: int, seconds: float
@@ -200,6 +203,7 @@ class OpenAICompatible:
                 follow_redirects=False,
                 headers={"Authorization": f"Bearer {self._key}"},
                 transport=self.transport,
+                proxy=self.proxy,
             ) as client:
                 with client.stream("POST", self.endpoint, json=body) as response:
                     response.raise_for_status()

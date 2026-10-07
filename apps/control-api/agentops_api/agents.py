@@ -111,7 +111,7 @@ async def manifest_body(request: Request) -> Manifest:
         if len(data) > MAX_MANIFEST_BYTES:
             raise Problem(413, "manifest_too_large", "Manifest exceeds 64 KiB.")
     try:
-        return parse_manifest(bytes(data))
+        return parse_manifest(bytes(data), request.app.state.model_catalog)
     except ValueError:
         raise Problem(
             422, "invalid_manifest", "Manifest failed validation or catalog checks."

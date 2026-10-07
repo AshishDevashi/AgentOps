@@ -21,12 +21,13 @@ class Capability:
     id: UUID
     token: str = field(repr=False)
     nonce: str = field(repr=False)
+    team: UUID | None = None
 
 
 def issue(
     engine: Engine, team: UUID, execution: UUID, turn: int, *, lifetime: int = 45
 ) -> Capability:
-    if not 1 <= lifetime <= 90 or not 1 <= turn <= 12:
+    if not 1 <= lifetime <= 120 or not 1 <= turn <= 12:
         raise ValueError("Invalid runner capability lifetime or turn.")
     token, nonce = token_urlsafe(32), token_urlsafe(32)
     with transaction(engine, team_id=team) as conn:
@@ -81,7 +82,7 @@ def issue(
         ).scalar_one()
     if not isinstance(identifier, UUID):
         raise RuntimeError("Runtime session identifier was invalid.")
-    return Capability(identifier, token, nonce)
+    return Capability(identifier, token, nonce, team)
 
 
 def revoke(engine: Engine, team: UUID, capability: UUID) -> None:

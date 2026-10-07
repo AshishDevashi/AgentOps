@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from uuid import uuid4
 
+from agentops_domain.manifest import LOCAL_MODELS, configured_model_catalog
 from agentops_domain.opa import Evaluator
 from agentops_telemetry.runtime import configure, count, event, operation, trace_headers
 from fastapi import FastAPI, Request, Response
@@ -41,6 +42,7 @@ def create_app(
     opa_endpoint: str | None = None,
     audit_reader: Engine | None = None,
     portal_dir: Path | None = None,
+    model_catalog: frozenset[tuple[str, str]] = LOCAL_MODELS,
 ) -> FastAPI:
     if engine.url.username != "agentops_control":
         raise ValueError("The Control API requires the dedicated runtime login.")
@@ -58,6 +60,7 @@ def create_app(
     app.include_router(executions.router)
     app.include_router(overview.router)
     app.state.audit_reader = audit_reader
+    app.state.model_catalog = model_catalog
     app.include_router(tools.router)
     app.include_router(policies.router)
     app.include_router(workspace.router)
@@ -144,9 +147,17 @@ def from_environment() -> FastAPI:
             origin=os.environ["AGENTOPS_WEB_ORIGIN"],
             signing_key=bytes.fromhex(os.environ["AGENTOPS_BFF_SIGNING_KEY"]),
             client_secret=os.environ.get("AGENTOPS_OIDC_CLIENT_SECRET"),
+            proxy=os.environ.get("AGENTOPS_EGRESS_PROXY"),
         ),
         engine=engine,
         opa_endpoint=os.environ.get("AGENTOPS_OPA_ORIGIN"),
         audit_reader=postgres_engine(audit_dsn) if audit_dsn else None,
+        model_catalog=(
+            LOCAL_MODELS
+            if os.environ.get("AGENTOPS_ENVIRONMENT", "local") == "local"
+            else configured_model_catalog(
+                os.environ.get("AGENTOPS_ALLOWED_MODELS", "[]")
+            )
+        ),
         portal_dir=portal_dir if portal_dir.is_dir() else None,
     )

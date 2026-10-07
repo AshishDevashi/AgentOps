@@ -165,3 +165,11 @@ infra-security:
 
 infra-check: infra-fmt infra-security
 	sh scripts/terraform_check.sh verify
+
+.PHONY: container-build
+container-build:
+	sh scripts/build_images.sh
+
+.PHONY: container-smoke
+container-smoke:
+	sh scripts/container_smoke.sh

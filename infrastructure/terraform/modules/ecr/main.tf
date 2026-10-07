@@ -3,7 +3,10 @@ variable "name" {
 }
 
 locals {
-  images = toset(["control-api", "web-portal", "workflow-worker", "tool-gateway", "runner"])
+  images = toset([
+    "control-api", "web-portal", "workflow-worker", "tool-gateway", "runner",
+    "migration", "opa", "temporal", "collector", "prometheus", "tempo", "loki", "grafana", "alertmanager",
+  ])
 }
 
 resource "aws_kms_key" "images" {

@@ -96,7 +96,7 @@ resource "aws_route_table_association" "private" {
 }
 
 resource "aws_security_group" "task" {
-  for_each    = toset(["service", "launcher", "gateway", "runner"])
+  for_each    = toset(["service", "launcher", "gateway", "runner", "migration", "portal", "temporal", "telemetry"])
   name        = "${var.name}-${each.key}"
   description = "AgentOps ${each.key} task"
   vpc_id      = aws_vpc.main.id
@@ -110,7 +110,13 @@ resource "aws_security_group" "endpoint" {
 }
 
 locals {
-  endpoint_clients = {
+  endpoint_clients = merge({
+    for group in ["migration", "portal", "temporal", "telemetry"] :
+    "${group}_artifact" => [group, "artifact"]
+    }, {
+    for group in ["migration", "portal", "temporal", "telemetry"] :
+    "${group}_secrets" => [group, "secrets"]
+    }, {
     service_artifact  = ["service", "artifact"]
     launcher_artifact = ["launcher", "artifact"]
     gateway_artifact  = ["gateway", "artifact"]
@@ -120,7 +126,7 @@ locals {
     service_secrets   = ["service", "secrets"]
     launcher_secrets  = ["launcher", "secrets"]
     gateway_secrets   = ["gateway", "secrets"]
-  }
+  })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "endpoint" {
@@ -148,8 +154,8 @@ resource "aws_vpc_security_group_egress_rule" "runner_gateway" {
   security_group_id            = aws_security_group.task["runner"].id
   referenced_security_group_id = aws_security_group.task["gateway"].id
   ip_protocol                  = "tcp"
-  from_port                    = 443
-  to_port                      = 443
+  from_port                    = 8443
+  to_port                      = 8443
 }
 
 resource "aws_vpc_security_group_ingress_rule" "runner_gateway" {
@@ -157,8 +163,8 @@ resource "aws_vpc_security_group_ingress_rule" "runner_gateway" {
   security_group_id            = aws_security_group.task["gateway"].id
   referenced_security_group_id = aws_security_group.task["runner"].id
   ip_protocol                  = "tcp"
-  from_port                    = 443
-  to_port                      = 443
+  from_port                    = 8443
+  to_port                      = 8443
 }
 
 resource "aws_vpc_endpoint" "interface" {

@@ -56,3 +56,25 @@ output "container_repositories" {
 output "task_role_arns" {
   value = module.iam.role_arns
 }
+
+module "workloads" {
+  count          = var.workloads == null ? 0 : 1
+  source         = "../../modules/workloads"
+  name           = local.name
+  region         = var.region
+  account_id     = var.account_id
+  production     = false
+  network        = module.network.placement
+  repositories   = module.ecr.repository_urls
+  role_arns      = module.iam.role_arns
+  config         = var.workloads
+  runner_role_id = module.iam.runner_role_id
+}
+
+output "workload_endpoints" {
+  value = one(module.workloads[*].endpoints)
+}
+
+output "workload_guardrails" {
+  value = one(module.workloads[*].guardrails)
+}

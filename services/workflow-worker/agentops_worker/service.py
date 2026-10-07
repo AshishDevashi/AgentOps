@@ -4,10 +4,12 @@ import asyncio
 import logging
 import os
 import re
+import signal
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from uuid import UUID
 
+from agentops_domain.ecs_identity import trust
 from agentops_domain.execution import TERMINAL
 from agentops_domain.workload import deployment_key
 from agentops_telemetry.runtime import configure, event, operation
@@ -16,10 +18,11 @@ from temporalio.api.workflowservice.v1 import RegisterNamespaceRequest
 from temporalio.client import Client
 from temporalio.common import WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
-from temporalio.service import RPCError, RPCStatusCode
+from temporalio.service import RPCError, RPCStatusCode, TLSConfig
 from temporalio.worker import Worker
 
 from agentops_worker.activities import Activities
+from agentops_worker.ecs_launcher import EcsLauncher, Placement
 from agentops_worker.workflow import ExecutionRef, ExecutionWorkflow, workflow_id
 from database.connection import postgres_engine, transaction
 from database.events import Lease, claim, finish
@@ -146,27 +149,63 @@ async def main() -> None:
     queue = os.environ.get("AGENTOPS_TEMPORAL_TASK_QUEUE", "agentops-local")
     engine = postgres_engine(os.environ["AGENTOPS_WORKER_DSN"])
     origin = os.environ["AGENTOPS_GATEWAY_ORIGIN"]
+    local = os.environ.get("AGENTOPS_ENVIRONMENT", "local") == "local"
     try:
-        client = await connect_local(os.environ["AGENTOPS_TEMPORAL_ADDRESS"], namespace)
-        request = RegisterNamespaceRequest(namespace=namespace)
-        request.workflow_execution_retention_period.FromTimedelta(timedelta(days=3))
-        try:
-            await client.workflow_service.register_namespace(
-                request, timeout=timedelta(seconds=10)
+        address = os.environ["AGENTOPS_TEMPORAL_ADDRESS"]
+        key = deployment_key(os.environ["AGENTOPS_WORKER_PROOF_KEY"])
+        if local:
+            client = await connect_local(address, namespace)
+            request = RegisterNamespaceRequest(namespace=namespace)
+            request.workflow_execution_retention_period.FromTimedelta(timedelta(days=3))
+            try:
+                await client.workflow_service.register_namespace(
+                    request, timeout=timedelta(seconds=10)
+                )
+            except RPCError as error:
+                if error.status != RPCStatusCode.ALREADY_EXISTS:
+                    raise
+            activities = Activities(engine, origin, worker_key=key)
+        else:
+            if os.environ.get("AGENTOPS_ENABLE_ECS_BOOTSTRAP") != "1":
+                raise ValueError("Cloud runner bootstrap requires explicit activation.")
+            ca = os.environ["AGENTOPS_WORKLOAD_CA_PEM"]
+            client = await Client.connect(
+                address,
+                namespace=namespace,
+                tls=TLSConfig(
+                    server_root_ca_cert=ca.encode(),
+                    client_cert=os.environ[
+                        "AGENTOPS_TEMPORAL_CLIENT_CERT_PEM"
+                    ].encode(),
+                    client_private_key=os.environ[
+                        "AGENTOPS_TEMPORAL_CLIENT_KEY_PEM"
+                    ].encode(),
+                ),
             )
-        except RPCError as error:
-            if error.status != RPCStatusCode.ALREADY_EXISTS:
-                raise
-        activities = Activities(
-            engine,
-            origin,
-            worker_key=deployment_key(os.environ["AGENTOPS_WORKER_PROOF_KEY"]),
-        )
+            activities = Activities(
+                engine,
+                origin,
+                EcsLauncher(engine, Placement.from_environment()),
+                worker_key=key,
+                workload_ca=trust(ca),
+            )
         dispatch = Dispatch(engine, client, queue)
+        stop = asyncio.Event()
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stop.set)
         with ThreadPoolExecutor(max_workers=5) as executor:
-            await asyncio.gather(
-                build_worker(client, queue, activities, executor).run(), dispatch.run()
-            )
+            async with build_worker(client, queue, activities, executor):
+                work = asyncio.create_task(dispatch.run())
+                shutdown = asyncio.create_task(stop.wait())
+                try:
+                    done, _ = await asyncio.wait(
+                        {work, shutdown}, return_when=asyncio.FIRST_COMPLETED
+                    )
+                    if work in done:
+                        await work
+                finally:
+                    work.cancel()
+                    shutdown.cancel()
+                    await asyncio.gather(work, shutdown, return_exceptions=True)
     finally:
         engine.dispose()
 

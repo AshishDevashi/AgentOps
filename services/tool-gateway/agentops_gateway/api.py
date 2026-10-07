@@ -9,10 +9,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import UUID
 
+from agentops_domain.ecs_identity import IdentityProof, private_origin
 from agentops_domain.execution import redact
 from agentops_domain.manifest import Manifest, StrictModel
 from agentops_domain.opa import Evaluator
-from agentops_domain.runner import Context, Decision, Final
+from agentops_domain.runner import Bootstrap, Context, Decision, Final
 from agentops_domain.tools import ToolValidationError, validate_call
 from agentops_domain.wire import strict_json
 from agentops_domain.workload import deployment_key, valid_request
@@ -22,17 +23,25 @@ from fastapi.responses import JSONResponse
 from pydantic import Field, TypeAdapter, ValidationError
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
 
 from agentops_gateway.approvals import approval_status
 from agentops_gateway.auth import Authorization, authorize, capability, denied
 from agentops_gateway.dispatch import Adapter, Dispatcher
+from agentops_gateway.ecs_bootstrap import Broker
 from agentops_gateway.invocations import (
     InvocationSettings,
     Proposal,
     journal,
     safe_arguments,
 )
-from agentops_gateway.model import Price, Registry, complete, local_models
+from agentops_gateway.model import (
+    Price,
+    Registry,
+    complete,
+    deployed_models,
+    local_models,
+)
 from database.connection import postgres_engine, transaction
 from database.runtime import hash_capability
 from tools.aws.fake import FakeAdapter
@@ -54,6 +63,7 @@ def create_app(
     invocations: InvocationSettings | None = None,
     tool_adapter: Adapter | None = None,
     model_prices: Mapping[str, Price] | None = None,
+    broker: Broker | None = None,
 ) -> FastAPI:
     has_aws = invocations is not None and invocations.aws is not None
     if local_fake == has_aws or engine.url.username != "agentops_gateway":
@@ -114,6 +124,23 @@ def create_app(
                 span.set_attribute("http.route", route)
             event("gateway.response")
             return result
+
+    if broker is not None:
+        if local_fake:
+            raise ValueError("ECS bootstrap is disabled in local mode.")
+
+        @app.post("/internal/bootstrap")
+        async def bootstrap_runner(request: Request) -> Bootstrap:
+            body = bytearray()
+            async for piece in request.stream():
+                body.extend(piece)
+                if len(body) > 12000:
+                    raise HTTPException(413, "Runner identity proof too large.")
+            try:
+                proof = IdentityProof.model_validate(strict_json(body))
+            except ValueError:
+                raise HTTPException(403, "Runner identity rejected.") from None
+            return await run_in_threadpool(broker.bootstrap, engine, proof)
 
     @app.get("/livez")
     def live() -> dict[str, str]:
@@ -187,7 +214,9 @@ def create_app(
             }
         )
 
-    models = registry if registry is not None else local_models()
+    models = (
+        registry if registry is not None else (local_models() if local_fake else {})
+    )
 
     class ModelRequest(StrictModel):
         """The proxy derives all input and provider selection from the turn."""
@@ -204,7 +233,6 @@ def create_app(
     async def submit_result(
         turn_id: UUID, request: Request, authorization: Authorization = None
     ) -> Response:
-        from starlette.concurrency import run_in_threadpool
 
         hashed = capability(authorization)
         data = bytearray()
@@ -299,15 +327,32 @@ def from_environment() -> FastAPI:
         raise ValueError("Model pricing configuration exceeded its size limit.")
     prices = TypeAdapter(dict[str, Price]).validate_python(strict_json(raw_prices))
     if mode == "sandbox-aws" and environment == "staging":
-        with Path(os.environ["AGENTOPS_AWS_TOOL_PROFILES"]).open("rb") as source:
-            profile_data = source.read(262145)
+        injected = os.environ.get("AGENTOPS_AWS_TOOL_PROFILES_JSON")
+        if injected is None:
+            with Path(os.environ["AGENTOPS_AWS_TOOL_PROFILES"]).open("rb") as source:
+                profile_data = source.read(262145)
+        else:
+            profile_data = injected.encode()
         if len(profile_data) > 262144:
             raise ValueError("AWS profile configuration exceeds its size limit.")
         aws = AWSAdapter(ProfileConfig.model_validate(strict_json(profile_data)))
+    broker = None
+    if aws is not None and os.environ.get("AGENTOPS_ENABLE_ECS_BOOTSTRAP") == "1":
+        origin = os.environ["AGENTOPS_GATEWAY_ORIGIN"]
+        if not private_origin(origin):
+            raise ValueError("ECS bootstrap requires a private HTTPS origin.")
+        broker = Broker(
+            origin,
+            os.environ["AWS_REGION"],
+            os.environ["AGENTOPS_RUNNER_ROLE_ARN"],
+            os.environ["AGENTOPS_RUNNER_ROLE_ID"],
+        )
     return create_app(
         postgres_engine(os.environ["AGENTOPS_GATEWAY_DSN"]),
         local_fake=mode == "local-fake" and environment == "local",
         model_prices=prices,
+        broker=broker,
+        registry=deployed_models() if aws is not None else None,
         invocations=InvocationSettings(
             deployment_key(os.environ["AGENTOPS_WORKER_PROOF_KEY"]),
             deployment_key(os.environ["AGENTOPS_TOOL_ARGUMENT_KEY"]),

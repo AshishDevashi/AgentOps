@@ -204,9 +204,13 @@ def event(
     LOG.info(name, extra=attributes)
 
 
+# Workload trust material is public, but must reference the deployment-approved CA.
+_telemetry_ca: int | None = None
+
+
 def configure(service: str) -> bool:
     """Start bounded exporters only for a configured private collector origin."""
-    global _service, _logger
+    global _service, _logger, _telemetry_ca
     endpoint = os.environ.get("AGENTOPS_OTLP_ORIGIN")
     if _service:
         return _service == service and endpoint is not None
@@ -228,6 +232,18 @@ def configure(service: str) -> bool:
             ),
         }
     )
+    ca_path = None
+    if endpoint.startswith("https://") and (
+        ca := os.environ.get("AGENTOPS_WORKLOAD_CA_PEM")
+    ):
+        memfd = getattr(os, "memfd_create", None)
+        if memfd is None:
+            raise ValueError(
+                "TLS telemetry material requires the Linux release container."
+            )
+        _telemetry_ca = int(memfd("agentops-otel-ca", getattr(os, "MFD_CLOEXEC")))
+        os.write(_telemetry_ca, ca.encode("ascii"))
+        ca_path = f"/proc/self/fd/{_telemetry_ca}"
     requests = import_module("requests")
     headers = {"Content-Type": "application/x-protobuf"}
 
@@ -242,6 +258,7 @@ def configure(service: str) -> bool:
             OTLPSpanExporter(
                 endpoint + "/v1/traces",
                 timeout=2,
+                certificate_file=ca_path,
                 session=http_session(),
                 headers=headers,
             ),
@@ -253,7 +270,11 @@ def configure(service: str) -> bool:
     trace.set_tracer_provider(tracer)
     reader = PeriodicExportingMetricReader(
         OTLPMetricExporter(
-            endpoint + "/v1/metrics", timeout=2, session=http_session(), headers=headers
+            endpoint + "/v1/metrics",
+            timeout=2,
+            certificate_file=ca_path,
+            session=http_session(),
+            headers=headers,
         ),
         export_interval_millis=5000,
         export_timeout_millis=3000,
@@ -267,6 +288,7 @@ def configure(service: str) -> bool:
             OTLPLogExporter(
                 endpoint + "/v1/logs",
                 timeout=2,
+                certificate_file=ca_path,
                 session=http_session(),
                 headers=headers,
             ),
@@ -281,6 +303,7 @@ def configure(service: str) -> bool:
 
 
 def shutdown() -> None:
+    global _telemetry_ca
     tracer = trace.get_tracer_provider()
     meter = metrics.get_meter_provider()
     if _logger is not None:
@@ -289,3 +312,6 @@ def shutdown() -> None:
         tracer.shutdown()
     if isinstance(meter, MeterProvider):
         meter.shutdown()
+    if _telemetry_ca is not None:
+        os.close(_telemetry_ca)
+        _telemetry_ca = None

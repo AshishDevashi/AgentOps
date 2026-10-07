@@ -2,11 +2,13 @@
 
 import asyncio
 import json
+import ssl
 from collections.abc import Callable
 from datetime import UTC, datetime
 from uuid import UUID
 
 import httpx
+from agentops_domain.ecs_identity import private_origin
 from agentops_domain.execution import TERMINAL, redact
 from agentops_domain.manifest import Limits
 from agentops_domain.runner import local_gateway_origin
@@ -149,11 +151,18 @@ class Activities:
         launch: Launcher = default_launcher,
         *,
         worker_key: bytes | None = None,
+        workload_ca: ssl.SSLContext | None = None,
     ) -> None:
-        if engine.url.username != "agentops_worker" or not local_gateway_origin(origin):
+        valid_origin = (
+            local_gateway_origin(origin)
+            if workload_ca is None
+            else private_origin(origin)
+        )
+        if engine.url.username != "agentops_worker" or not valid_origin:
             raise ValueError("Temporal activities require the worker login.")
         self.engine, self.origin, self.launch = engine, origin, launch
         self.worker_key = worker_key
+        self.workload_ca = workload_ca
 
     @activity.defn(name="prepare_execution")
     def prepare(self, ref: ExecutionRef) -> Bounds:
@@ -183,7 +192,11 @@ class Activities:
             if state == "QUEUED":
                 transition(conn, run, "RUNNING", "worker_started")
             return Bounds(
-                "RUNNING", budget.max_model_turns, budget.max_tool_calls, window
+                "RUNNING",
+                budget.max_model_turns,
+                budget.max_tool_calls,
+                window,
+                115 if self.workload_ca else 25,
             )
 
     def _run_turn(self, turn: Turn) -> str:
@@ -211,7 +224,7 @@ class Activities:
             team,
             execution,
             turn.ordinal,
-            lifetime=min(30, int(seconds) + 2),
+            lifetime=min(120 if self.workload_ca else 30, int(seconds) + 2),
         )
         try:
             with operation(
@@ -309,7 +322,9 @@ class Activities:
         try:
             with (
                 operation("worker.gateway", execution=execution, link_to=linked),
-                httpx.Client(timeout=6, trust_env=False) as client,
+                httpx.Client(
+                    timeout=6, trust_env=False, verify=self.workload_ca or True
+                ) as client,
             ):
                 response = client.post(
                     self.origin + target,

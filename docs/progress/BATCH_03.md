@@ -1,0 +1,21 @@
+# Batch 03 production and release preparation
+
+Scope is AO-023 through AO-028. Base is `2106386` on the Batch 02 branch.
+Batch 03 allows local implementation and verification. AWS access, hosted
+deployment, paid providers and publication require separate authorization.
+
+Predecessor evidence includes the Batch 01 and 02 records, owner acceptance
+of AO-001 and AO-002, and a fresh Batch 02 rerun. Locked bootstrap succeeded,
+37 integration tests passed in 153.88 seconds, eight runner tests passed in
+7.38 seconds, and all nine Terraform mock plans passed. Live IAM, AWS
+network routing and cloud prices remain unverified.
+
+## AO-023
+
+Added private workload and production-reference modules, KMS-encrypted RDS
+and application logs, ACM ingress, digest-pinned task definitions, per-task
+execution roles, and fixed ECS runner placement. Migration 0016 consumes a
+verified runner task binding once. Local subprocess behavior remains intact.
+Cloud service activation stays explicit. All 14 local ARM64 images built.
+The HTTPS portal smoke and isolated non-root runner import passed.
+Configured staging and production-reference mock plans passed.

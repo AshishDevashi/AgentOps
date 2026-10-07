@@ -12,6 +12,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    TypeAdapter,
     field_validator,
     model_validator,
 )
@@ -61,6 +62,17 @@ class ModelChoice(StrictModel):
             min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$"
         ),
     ]
+
+
+def configured_model_catalog(raw: str) -> frozenset[tuple[str, str]]:
+    if len(raw.encode()) > 8192:
+        raise ValueError("The deployment model catalog was too large.")
+    models = TypeAdapter(list[ModelChoice]).validate_json(raw)
+    if len(models) > 32 or any(item.provider == "fake" for item in models):
+        raise ValueError(
+            "The deployment catalog accepts only configured external models."
+        )
+    return frozenset((item.provider, item.model) for item in models)
 
 
 class ToolRef(StrictModel):

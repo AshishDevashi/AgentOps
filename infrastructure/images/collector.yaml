@@ -1,0 +1,48 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+        tls:
+          cert_file: "${env:AGENTOPS_TLS_CERT_PATH}"
+          key_file: "${env:AGENTOPS_TLS_KEY_PATH}"
+        max_request_body_size: 1048576
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 288
+    spike_limit_mib: 48
+  batch:
+    send_batch_size: 256
+    send_batch_max_size: 512
+    timeout: 1s
+exporters:
+  otlp_grpc/tempo:
+    endpoint: 127.0.0.1:4317
+    tls:
+      insecure: true
+    sending_queue:
+      queue_size: 128
+  otlp_http/loki:
+    endpoint: http://127.0.0.1:3100/otlp
+    sending_queue:
+      queue_size: 128
+  prometheus:
+    endpoint: 0.0.0.0:9464
+    metric_expiration: 5m
+    resource_to_telemetry_conversion:
+      enabled: false
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_grpc/tempo]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/loki]

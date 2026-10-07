@@ -1,5 +1,6 @@
 """Application PostgreSQL connection and transaction context."""
 
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from uuid import UUID
@@ -14,6 +15,13 @@ def postgres_engine(dsn: str, *, pool_size: int = 5, max_overflow: int = 0) -> E
     url = make_url(dsn)
     if url.drivername != "postgresql+psycopg" or url.database != "agentops":
         raise ValueError("Expected a psycopg PostgreSQL URL for the AgentOps database.")
+    if os.environ.get("AGENTOPS_ENVIRONMENT", "local") != "local" and (
+        url.query.get("sslmode") != "verify-full"
+        or url.query.get("sslrootcert") != "/etc/agentops/rds-ca.pem"
+    ):
+        raise ValueError(
+            "Cloud PostgreSQL requires hostname verification using the pinned RDS CA."
+        )
     engine = create_engine(
         url,
         pool_size=pool_size,

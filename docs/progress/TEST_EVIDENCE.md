@@ -240,3 +240,19 @@ Tests that exercise AWS SDK calls use strict request stubs.
 
 Starlette emits a TestClient deprecation warning for HTTPX. Targeted test
 counts overlap with the unit and integration suites.
+
+# Batch 03 test evidence
+
+## AO-023
+
+- PASS predecessor locked bootstrap, 37 integration tests in 153.88 s,
+  eight runner checks in 7.38 s, and nine foundation mock plans.
+- PASS migrated ECS terminal binding and STS request wire tests
+  (two checks in 7.02 s). PASS `make db-test workflow-test` (5 and 2
+  tests). Replay rejected a repeated challenge and the pre-bootstrap token.
+- PASS `make lint typecheck test portal-contract-check`. 70 unit tests passed
+  in 4.52 s. PASS `make infra-check` with 19 mock plans across three roots.
+- PASS `make container-build` for 14 native Linux ARM64 image targets.
+  PASS `make container-smoke` after correcting an initial readiness race
+  in the HTTPS probe. Live Fargate startup, ingress and egress, TLS
+  provisioning, and provider integration remain NOT RUN.

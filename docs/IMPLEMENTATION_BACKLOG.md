@@ -161,7 +161,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: ECS services/tasks, RDS, ALB, secrets, Temporal, OTel.
 - Acceptance: Plan least privilege, private routing, approved task roles.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified with mock plans, isolated runner proof checks, and image builds. Live ECS identity, private transit, and staging start remain AO-026 gates.
 
 ## AO-024 — Deployment pipeline
 - Dependencies: 023

@@ -31,6 +31,7 @@ class Settings:
     origin: str
     signing_key: bytes = field(repr=False)
     client_secret: str | None = field(default=None, repr=False)
+    proxy: str | None = None
 
     def __post_init__(self) -> None:
         origin = urlsplit(self.origin)
@@ -42,6 +43,14 @@ class Settings:
             or self.issuer.endswith("/")
             or not self.client_id
             or len(self.signing_key) < 32
+            or (
+                self.proxy is not None
+                and (
+                    not self.proxy.startswith("https://")
+                    or not is_endpoint(self.proxy)
+                    or urlsplit(self.proxy).path
+                )
+            )
         ):
             raise ValueError("Invalid OIDC or browser session configuration.")
 
@@ -100,6 +109,7 @@ class OIDC:
             trust_env=False,
             follow_redirects=False,
             transport=self.transport,
+            proxy=self.settings.proxy,
             headers={"Accept": "application/json"},
         )
 

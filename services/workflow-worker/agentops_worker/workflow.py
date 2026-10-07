@@ -20,6 +20,7 @@ class Bounds:
     turns: int
     tools: int
     remaining: float
+    turn_seconds: int = 25
 
 
 @dataclass(frozen=True)
@@ -140,9 +141,11 @@ class ExecutionWorkflow:
             try:
                 outcome = await workflow.execute_activity(
                     "execute_turn",
-                    Turn(ref, ordinal, min(remaining, 25)),
+                    Turn(ref, ordinal, min(remaining, bounds.turn_seconds)),
                     result_type=str,
-                    start_to_close_timeout=timedelta(seconds=min(remaining, 30)),
+                    start_to_close_timeout=timedelta(
+                        seconds=min(remaining, bounds.turn_seconds + 5)
+                    ),
                     schedule_to_close_timeout=timedelta(seconds=remaining),
                     heartbeat_timeout=timedelta(seconds=min(remaining, 3)),
                     retry_policy=TURN_RETRY,
