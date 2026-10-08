@@ -1,0 +1,114 @@
+name: Authorized staging operations
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Reviewed staging operation
+        required: true
+        type: choice
+        options: [images, plan, deploy, rollback]
+      change_record:
+        description: Identifier of the separately approved change record
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agentops-staging
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && vars.AGENTOPS_CLOUD_AUTHORIZED == 'true' && inputs.operation == 'plan'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: staging-plan
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Terraform
+        run: |
+          tools_dir="$(mktemp -d)"
+          cd "$tools_dir" || exit 1
+          curl -fsSL --retry 3 -o terraform.zip https://releases.hashicorp.com/terraform/1.14.8/terraform_1.14.8_linux_amd64.zip
+          echo '56a5d12f47cbc1c6bedb8f5426ae7d5df984d1929572c24b56f4c82e9f9bf709  terraform.zip' | sha256sum --check
+          unzip -q terraform.zip terraform
+          echo "$tools_dir" >> "$GITHUB_PATH"
+      - uses: aws-actions/configure-aws-credentials@ec61189d14ec14c8efccab744f656cffd0e33f37
+        with:
+          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE }}
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT }}
+          role-duration-seconds: 900
+      - name: Credential-scoped plan summary
+        env:
+          AGENTOPS_AWS_ACCOUNT: ${{ vars.AWS_ACCOUNT }}
+          AGENTOPS_STATE_BUCKET: ${{ vars.AWS_STATE_BUCKET }}
+          AGENTOPS_STATE_KMS_ARN: ${{ vars.AWS_STATE_KMS_ARN }}
+          AGENTOPS_STAGING_TFVARS: ${{ secrets.STAGING_TFVARS }}
+          CHANGE_RECORD: ${{ inputs.change_record }}
+        run: |
+          [[ "$CHANGE_RECORD" =~ ^[A-Z]+-[0-9]+$ ]]
+          sh scripts/staging_plan.sh >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    if: github.ref == 'refs/heads/main' && vars.AGENTOPS_CLOUD_AUTHORIZED == 'true' && inputs.operation != 'plan'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: staging-deploy
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build and scan immutable images before credential exchange
+        if: inputs.operation == 'images'
+        run: |
+          tools_dir="$(mktemp -d)"
+          curl -fsSL --retry 3 -o "$tools_dir/trivy.tar.gz" https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $tools_dir/trivy.tar.gz" | sha256sum --check
+          tar -xzf "$tools_dir/trivy.tar.gz" -C "$tools_dir" trivy
+          export PATH="$tools_dir:$PATH"
+          make container-build container-smoke container-scan
+      - name: Validate reviewed change reference
+        env:
+          CHANGE_RECORD: ${{ inputs.change_record }}
+        run: '[[ "$CHANGE_RECORD" =~ ^[A-Z]+-[0-9]+$ ]]'
+      - uses: aws-actions/configure-aws-credentials@ec61189d14ec14c8efccab744f656cffd0e33f37
+        with:
+          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT }}
+          role-duration-seconds: 1800
+      - name: Publish by reviewed commit and report digests
+        if: inputs.operation == 'images'
+        env:
+          AGENTOPS_AWS_ACCOUNT: ${{ vars.AWS_ACCOUNT }}
+        run: sh scripts/staging_publish.sh >> "$GITHUB_STEP_SUMMARY"
+      - name: Migrate and roll out reviewed revisions or restore previous revisions
+        if: inputs.operation != 'images'
+        env:
+          OPERATION: ${{ inputs.operation }}
+          AGENTOPS_AWS_ACCOUNT: ${{ vars.AWS_ACCOUNT }}
+          AGENTOPS_PRIVATE_SUBNETS: ${{ vars.AWS_PRIVATE_SUBNETS }}
+          AGENTOPS_MIGRATION_SECURITY_GROUP: ${{ vars.AWS_MIGRATION_SG }}
+          AGENTOPS_MIGRATION_TASK: ${{ vars.AWS_MIGRATION_TASK }}
+          AGENTOPS_REVIEWED_REVISIONS: ${{ vars.AWS_REVIEWED_REVISIONS }}
+          AGENTOPS_PREVIOUS_REVISIONS: ${{ vars.AWS_PREVIOUS_REVISIONS }}
+          AGENTOPS_HEALTH_ORIGIN: ${{ vars.AWS_HEALTH_ORIGIN }}
+        run: |
+          if [[ "$OPERATION" == rollback ]]; then
+            export AGENTOPS_SERVICE_REVISIONS="$AGENTOPS_PREVIOUS_REVISIONS"
+          else
+            export AGENTOPS_SERVICE_REVISIONS="$AGENTOPS_REVIEWED_REVISIONS"
+          fi
+          python3 -m scripts.staging_release "$OPERATION"

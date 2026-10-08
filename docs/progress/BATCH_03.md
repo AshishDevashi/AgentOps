@@ -19,3 +19,11 @@ verified runner task binding once. Local subprocess behavior remains intact.
 Cloud service activation stays explicit. All 14 local ARM64 images built.
 The HTTPS portal smoke and isolated non-root runner import passed.
 Configured staging and production-reference mock plans passed.
+
+## AO-024
+
+The protected hosted pipeline uses distinct OIDC plan and deploy subjects.
+Credential-free workflow validation and the role separation mock plan passed.
+The first image scan generated 14 SBOMs and failed the high/critical gate
+on 13 images. Publishing remains blocked. The findings are retained for
+remediation and release review.

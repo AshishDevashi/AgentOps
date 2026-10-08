@@ -168,7 +168,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: GitHub OIDC, digest build, migrations, staging approval, rollback.
 - Acceptance: No static credentials; plan and deploy roles distinct.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Pipeline implemented and validated locally. Hosted execution and image publication remain blocked by the security gate and external authorization.
 
 ## AO-025 — Audit archive/operations
 - Dependencies: 017,023

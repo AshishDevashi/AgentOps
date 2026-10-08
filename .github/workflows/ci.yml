@@ -52,6 +52,7 @@ jobs:
       - run: make security
       - run: make compose-config
       - run: make integration
+      - run: make db-test security-regression
       - run: make portal-contract-check
       - run: pnpm --filter @agentops/web-portal exec playwright install --with-deps chromium
       - run: make e2e
@@ -80,3 +81,38 @@ jobs:
           tar -xzf trivy.tar.gz trivy
           echo "$tools_dir" >> "$GITHUB_PATH"
       - run: make infra-check
+
+  release-images:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+            checksum: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+            archive: Linux-64bit
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Trivy
+        env:
+          CHECKSUM: ${{ matrix.checksum }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          tools_dir="$(mktemp -d)"
+          curl -fsSL --retry 3 -o "$tools_dir/trivy.tar.gz" "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_${ARCHIVE}.tar.gz"
+          echo "$CHECKSUM  $tools_dir/trivy.tar.gz" | sha256sum --check
+          tar -xzf "$tools_dir/trivy.tar.gz" -C "$tools_dir" trivy
+          echo "$tools_dir" >> "$GITHUB_PATH"
+      - run: make container-build container-smoke container-scan
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: image-evidence-${{ matrix.arch }}
+          path: .local/release/images/*.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7

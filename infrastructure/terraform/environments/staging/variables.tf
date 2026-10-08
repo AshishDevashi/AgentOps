@@ -122,3 +122,14 @@ variable "workloads" {
     error_message = "Supply reviewed HTTPS/OIDC, bounded ingress, digest images, approved secret references, distinct workload configuration and a paired egress proxy."
   }
 }
+
+variable "deployment" {
+  type = object({
+    repository_subject      = string
+    state_bucket            = string
+    state_kms_key           = string
+    migration_task_arn      = string
+    migration_execution_arn = string
+  })
+  default = null
+}

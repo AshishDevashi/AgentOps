@@ -173,3 +173,7 @@ container-build:
 .PHONY: container-smoke
 container-smoke:
 	sh scripts/container_smoke.sh
+
+.PHONY: container-scan
+container-scan:
+	sh scripts/scan_images.sh

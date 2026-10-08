@@ -78,3 +78,16 @@ output "workload_endpoints" {
 output "workload_guardrails" {
   value = one(module.workloads[*].guardrails)
 }
+
+module "deployment" {
+  count      = var.deployment == null ? 0 : 1
+  source     = "../../modules/deployment"
+  account_id = var.account_id
+  region     = var.region
+  name       = local.name
+  config     = var.deployment
+}
+
+output "github_deployment_roles" {
+  value = one(module.deployment[*].roles)
+}

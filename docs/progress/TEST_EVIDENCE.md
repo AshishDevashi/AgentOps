@@ -256,3 +256,14 @@ counts overlap with the unit and integration suites.
   PASS `make container-smoke` after correcting an initial readiness race
   in the HTTPS probe. Live Fargate startup, ingress and egress, TLS
   provisioning, and provider integration remain NOT RUN.
+
+## AO-024
+
+- PASS `actionlint .github/workflows/*.yml`, `make typecheck`,
+  the staging input negative test, and `make infra-check` with 20 mocked
+  plans. Plan policy has no write or secret retrieval authority. Deploy
+  policy can only pass the migration execution role.
+- FAIL initial `make container-scan`. 14 CycloneDX catalogs and 14 reports
+  generated locally. 13 image targets exceeded the security gate. The
+  Debian base reported CVE-2025-7458 and CVE-2023-45853 as critical.
+- NOT RUN hosted workflows, remote publication, AWS plans and deployment.
