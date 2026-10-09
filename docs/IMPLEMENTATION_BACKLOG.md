@@ -175,7 +175,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Encrypted archive, checkpoint, CloudTrail, alarms, restore runbook.
 - Acceptance: Tamper detection and isolated restore evidence.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Implemented and locally verified, including signed checkpoint tamper detection and an independent PostgreSQL restore. Cloud archive delivery remains NOT RUN.
 
 ## AO-026 — Real AWS staging validation
 - Dependencies: 016,024,025

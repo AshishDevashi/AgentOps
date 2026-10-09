@@ -267,3 +267,15 @@ counts overlap with the unit and integration suites.
   generated locally. 13 image targets exceeded the security gate. The
   Debian base reported CVE-2025-7458 and CVE-2023-45853 as critical.
 - NOT RUN hosted workflows, remote publication, AWS plans and deployment.
+
+## AO-025
+
+- PASS `make recovery-test`. One test in 14.01 s using two separate
+  disposable PostgreSQL projects. Backup took 0.120 s. Import and verification
+  took 0.213 s after target readiness. Signed sequence 3 and the committed
+  execution and outbox survived. No measured gap in these synthetic records.
+- PASS `make infra-check`. 21 mock plans passed across all three roots.
+  The audit plan checked separate signing and storage, Object Lock,
+  multi-region CloudTrail, and a disabled-by-default private schedule.
+- PASS lint and type check. NOT RUN real KMS, CloudTrail, SNS delivery,
+  RDS restore or cloud recovery time.

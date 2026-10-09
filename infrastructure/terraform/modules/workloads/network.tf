@@ -32,6 +32,7 @@ locals {
     worker_db       = [local.task_groups["launcher"], aws_security_group.postgres.id, 5432]
     temporal_db     = [local.task_groups["temporal"], aws_security_group.postgres.id, 5432]
     migration_db    = [local.task_groups["migration"], aws_security_group.postgres.id, 5432]
+    archive_db      = [local.task_groups["audit"], aws_security_group.postgres.id, 5432]
     control_otel    = [local.task_groups["service"], local.task_groups["telemetry"], 4318]
     gateway_otel    = [local.task_groups["gateway"], local.task_groups["telemetry"], 4318]
     worker_otel     = [local.task_groups["launcher"], local.task_groups["telemetry"], 4318]

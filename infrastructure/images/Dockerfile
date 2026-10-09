@@ -62,7 +62,7 @@ ENV PYTHONPATH="${PYTHONPATH}:/srv/agentops/services/workflow-worker"
 CMD ["python", "-m", "agentops_worker.service"]
 
 FROM service AS migration
-COPY alembic.ini ./
+COPY alembic.ini scripts/audit_archive.py ./
 CMD ["alembic", "upgrade", "head"]
 
 FROM docker.io/openpolicyagent/opa:1.23.0-static@sha256:5eda3af02ff7b2c5f12bbf893a5bdebfde3adb8d6338e7fcf1f37d90b819e88d AS opa

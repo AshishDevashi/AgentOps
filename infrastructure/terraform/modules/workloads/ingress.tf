@@ -8,6 +8,15 @@ resource "aws_lb" "public" {
   enable_deletion_protection = var.production
   desync_mitigation_mode     = "strictest"
   idle_timeout               = 90
+
+  dynamic "access_logs" {
+    for_each = var.alb_log_bucket == null ? [] : [var.alb_log_bucket]
+    content {
+      enabled = true
+      bucket  = access_logs.value
+      prefix  = "alb"
+    }
+  }
 }
 
 resource "aws_lb_target_group" "frontend" {

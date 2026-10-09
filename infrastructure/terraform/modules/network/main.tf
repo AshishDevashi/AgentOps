@@ -18,16 +18,21 @@ variable "availability_zones" {
   type = list(string)
 }
 
+variable "archive_bucket" {
+  type    = string
+  default = null
+}
+
 locals {
   zones = { for index, zone in var.availability_zones : zone => index }
-  interfaces = {
+  interfaces = merge({
     ecr_api = { service = "ecr.api", group = "artifact" }
     ecr_dkr = { service = "ecr.dkr", group = "artifact" }
     logs    = { service = "logs", group = "artifact" }
     ecs     = { service = "ecs", group = "control" }
     sts     = { service = "sts", group = "identity" }
     secrets = { service = "secretsmanager", group = "secrets" }
-  }
+  }, var.archive_bucket == null ? {} : { kms = { service = "kms", group = "audit" } })
 }
 
 resource "aws_vpc" "main" {
@@ -96,14 +101,14 @@ resource "aws_route_table_association" "private" {
 }
 
 resource "aws_security_group" "task" {
-  for_each    = toset(["service", "launcher", "gateway", "runner", "migration", "portal", "temporal", "telemetry"])
+  for_each    = toset(["service", "launcher", "gateway", "runner", "migration", "portal", "temporal", "telemetry", "audit"])
   name        = "${var.name}-${each.key}"
   description = "AgentOps ${each.key} task"
   vpc_id      = aws_vpc.main.id
 }
 
 resource "aws_security_group" "endpoint" {
-  for_each    = toset(["artifact", "control", "identity", "secrets"])
+  for_each    = toset(["artifact", "control", "identity", "secrets", "audit"])
   name        = "${var.name}-endpoint-${each.key}"
   description = "AgentOps ${each.key} VPC endpoints"
   vpc_id      = aws_vpc.main.id
@@ -111,10 +116,10 @@ resource "aws_security_group" "endpoint" {
 
 locals {
   endpoint_clients = merge({
-    for group in ["migration", "portal", "temporal", "telemetry"] :
+    for group in ["migration", "portal", "temporal", "telemetry", "audit"] :
     "${group}_artifact" => [group, "artifact"]
     }, {
-    for group in ["migration", "portal", "temporal", "telemetry"] :
+    for group in ["migration", "portal", "temporal", "telemetry", "audit"] :
     "${group}_secrets" => [group, "secrets"]
     }, {
     service_artifact  = ["service", "artifact"]
@@ -126,7 +131,7 @@ locals {
     service_secrets   = ["service", "secrets"]
     launcher_secrets  = ["launcher", "secrets"]
     gateway_secrets   = ["gateway", "secrets"]
-  })
+  }, var.archive_bucket == null ? {} : { archive_kms = ["audit", "audit"] })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "endpoint" {
@@ -187,12 +192,22 @@ resource "aws_vpc_endpoint" "s3" {
   # Fargate fetches ECR image layers from the regional service bucket.
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
+    Statement = concat([{
       Effect    = "Allow"
       Principal = "*"
       Action    = "s3:GetObject"
       Resource  = "arn:aws:s3:::prod-${var.region}-starport-layer-bucket/*"
-    }]
+      }], [for statement in [
+      {
+        Effect    = "Allow", Principal = "*", Action = ["s3:GetObject", "s3:PutObject"],
+        Resource  = "arn:aws:s3:::${coalesce(var.archive_bucket, "disabled-archive")}/checkpoints/*",
+        Condition = { StringEquals = { "aws:PrincipalArn" = "arn:aws:iam::${var.account_id}:role/${var.name}-audit-exporter" } }
+      },
+      {
+        Effect    = "Allow", Principal = "*", Action = "s3:ListBucket", Resource = "arn:aws:s3:::${coalesce(var.archive_bucket, "disabled-archive")}",
+        Condition = { StringEquals = { "aws:PrincipalArn" = "arn:aws:iam::${var.account_id}:role/${var.name}-audit-exporter", "s3:prefix" = "checkpoints/" } }
+      }
+    ] : statement if var.archive_bucket != null])
   })
   tags = { Name = "${var.name}-image-layers" }
 }

@@ -15,7 +15,15 @@ from sqlalchemy.engine import URL
 from database.connection import postgres_engine
 from scripts.local_compose import ROOT, LocalCompose
 
-ROLES = ("migration", "control", "worker", "gateway", "audit_writer", "audit_reader")
+ROLES = (
+    "migration",
+    "control",
+    "worker",
+    "gateway",
+    "audit_writer",
+    "audit_reader",
+    "archive",
+)
 
 
 @dataclass(frozen=True)

@@ -122,3 +122,18 @@ variable "workloads" {
     error_message = "Supply reviewed HTTPS/OIDC, bounded ingress, digest images, approved secret references, distinct workload configuration and a paired egress proxy."
   }
 }
+
+variable "audit" {
+  type = object({
+    archive_bucket = string
+    state_bucket   = string
+    alert_email    = string
+    retention_days = number
+    exporter = optional(object({
+      database_secret = string
+      public_key_pem  = string
+      start_schedule  = optional(bool, false)
+    }))
+  })
+  default = null
+}

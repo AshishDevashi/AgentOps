@@ -80,3 +80,8 @@ variable "config" {
 variable "runner_role_id" {
   type = string
 }
+
+variable "alb_log_bucket" {
+  type    = string
+  default = null
+}

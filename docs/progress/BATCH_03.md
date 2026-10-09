@@ -27,3 +27,12 @@ Credential-free workflow validation and the role separation mock plan passed.
 The first image scan generated 14 SBOMs and failed the high/critical gate
 on 13 images. Publishing remains blocked. The findings are retained for
 remediation and release review.
+
+## AO-025
+
+The separate archive login exports only verified bounded audit chunks.
+Independent signature checks reject modified content and different keys.
+The isolated PostgreSQL restore preserved migration, execution, outbox
+and audit state. Mocked plans exercised KMS separation, CloudTrail
+validation, retention and the private archive task. AWS delivery remains
+unverified.

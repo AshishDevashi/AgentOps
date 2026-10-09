@@ -6,7 +6,7 @@ DECLARE
 BEGIN
   FOREACH role_name IN ARRAY ARRAY[
     'agentops_migration', 'agentops_control', 'agentops_worker',
-    'agentops_gateway', 'agentops_audit_writer', 'agentops_audit_reader'
+    'agentops_gateway', 'agentops_audit_writer', 'agentops_audit_reader', 'agentops_archive'
   ] LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = role_name) THEN
       EXECUTE pg_catalog.format(
@@ -30,7 +30,7 @@ $roles$;
 
 REVOKE ALL ON DATABASE agentops FROM PUBLIC;
 GRANT CONNECT ON DATABASE agentops TO agentops_migration, agentops_control,
-  agentops_worker, agentops_gateway, agentops_audit_writer, agentops_audit_reader;
+  agentops_worker, agentops_gateway, agentops_audit_writer, agentops_audit_reader, agentops_archive;
 GRANT CREATE ON DATABASE agentops TO agentops_migration;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE, CREATE ON SCHEMA public TO agentops_migration;

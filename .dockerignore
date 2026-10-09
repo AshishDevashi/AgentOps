@@ -57,3 +57,6 @@
 !observability/grafana/**
 **/__pycache__/
 **/*.pyc
+
+!scripts/
+!scripts/audit_archive.py

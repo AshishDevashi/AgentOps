@@ -21,6 +21,7 @@ module "network" {
   region             = var.region
   availability_zones = var.availability_zones
   vpc_cidr           = var.vpc_cidr
+  archive_bucket     = try(var.audit.archive_bucket, null)
 }
 
 module "ecr" {
@@ -69,6 +70,7 @@ module "workloads" {
   role_arns      = module.iam.role_arns
   config         = var.workloads
   runner_role_id = module.iam.runner_role_id
+  alb_log_bucket = one(module.audit[*].load_balancer_log_bucket)
 }
 
 output "workload_endpoints" {
@@ -77,4 +79,24 @@ output "workload_endpoints" {
 
 output "workload_guardrails" {
   value = one(module.workloads[*].guardrails)
+}
+
+module "audit" {
+  count      = var.audit == null ? 0 : 1
+  source     = "../../modules/audit"
+  name       = local.name
+  account_id = var.account_id
+  region     = var.region
+  exporter = var.audit.exporter == null || var.workloads == null ? null : merge(var.audit.exporter, {
+    image           = "${module.ecr.repository_urls["migration"]}@${var.workloads.image_digests["migration"]}"
+    private_subnets = values(module.network.placement.private_subnets)
+    security_group  = module.network.placement.task_security_group_ids["audit"]
+    cluster_arn     = "arn:aws:ecs:${var.region}:${var.account_id}:cluster/${local.name}"
+    cpu_arch        = var.workloads.cpu_architecture
+  })
+  config = var.audit == null ? null : merge(var.audit, { state_prefix = "production/terraform.tfstate" })
+}
+
+output "audit_archive" {
+  value = one(module.audit[*].archive)
 }

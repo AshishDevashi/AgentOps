@@ -133,3 +133,18 @@ variable "deployment" {
   })
   default = null
 }
+
+variable "audit" {
+  type = object({
+    archive_bucket = string
+    state_bucket   = string
+    alert_email    = string
+    retention_days = number
+    exporter = optional(object({
+      database_secret = string
+      public_key_pem  = string
+      start_schedule  = optional(bool, false)
+    }))
+  })
+  default = null
+}

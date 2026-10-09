@@ -177,3 +177,7 @@ container-smoke:
 .PHONY: container-scan
 container-scan:
 	sh scripts/scan_images.sh
+
+.PHONY: recovery-test
+recovery-test: check-config
+	$(PY_RUN) pytest -s -q tests/integration/test_archive_restore.py
