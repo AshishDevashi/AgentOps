@@ -279,3 +279,15 @@ counts overlap with the unit and integration suites.
   multi-region CloudTrail, and a disabled-by-default private schedule.
 - PASS lint and type check. NOT RUN real KMS, CloudTrail, SNS delivery,
   RDS restore or cloud recovery time.
+
+## Container remediation
+
+- POSIX packaging uses the same Python 3.12.16 on the pinned Debian
+  Trixie base. Loki 3.7.11, Grafana 13.3.2 and Alertmanager 0.35.1 replace
+  the earlier pinned supply-chain inputs. Major Tempo changes remain
+  outside the compatible patch update.
+- PASS 14 ARM64 builds and the read-only HTTPS portal and runner smoke.
+- FAIL the re-scan gate. Trivy produced 14 reports and 14 CycloneDX SBOMs.
+  Across 14 images there are zero critical and 411 high finding instances.
+  The same library finding may appear in more than one image. OPA and
+  Loki passed. The other 12 targets remain blocked for publication.

@@ -1,5 +1,5 @@
 FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
-FROM docker.io/library/python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS python-base
+FROM docker.io/library/python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS python-base
 FROM python-base AS python-deps
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /srv/agentops
@@ -82,18 +82,18 @@ FROM docker.io/prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138e
 COPY infrastructure/images/prometheus.yaml /etc/prometheus/prometheus.yml
 COPY observability/alerts.yaml /etc/prometheus/agentops-alerts.yaml
 
-FROM docker.io/prom/alertmanager:v0.32.0@sha256:58e117eabccebbff04e6643a3432d6315a2cc3a8c24ab5849bc628886bf08857 AS alertmanager
+FROM docker.io/prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36 AS alertmanager
 COPY infrastructure/images/alertmanager.yaml /etc/alertmanager/alertmanager.yml
 
 FROM docker.io/grafana/tempo:2.10.10@sha256:12b0820f13ffa10ce956b6e9acc3b03f3cffded99109be6cc09d106fe56e5d38 AS tempo
 COPY infrastructure/images/tempo.yaml /etc/agentops-tempo.yaml
 CMD ["-config.file=/etc/agentops-tempo.yaml"]
 
-FROM docker.io/grafana/loki:3.7.8@sha256:1107dd5274e0ada47e42472b7a7e71f3b2a2fe878878108f3e2f9e51528f0193 AS loki
+FROM docker.io/grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e AS loki
 COPY infrastructure/images/loki.yaml /etc/agentops-loki.yaml
 CMD ["-config.file=/etc/agentops-loki.yaml"]
 
-FROM docker.io/grafana/grafana:13.3.0@sha256:488984b716c0862639f91a698adbe2862677a5a07bad42da5f03f3030883b205 AS grafana
+FROM docker.io/grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101 AS grafana
 COPY infrastructure/images/datasources.yaml /etc/grafana/provisioning/datasources/agentops.yaml
 COPY observability/grafana/provisioning/dashboards/local.yaml /etc/grafana/provisioning/dashboards/agentops.yaml
 COPY observability/grafana/dashboards /var/lib/grafana/dashboards
