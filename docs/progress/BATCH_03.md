@@ -36,3 +36,11 @@ The isolated PostgreSQL restore preserved migration, execution, outbox
 and audit state. Mocked plans exercised KMS separation, CloudTrail
 validation, retention and the private archive task. AWS delivery remains
 unverified.
+
+## AO-026
+
+The staging guide lists explicit authorization, cost, role, region and
+provider decisions and the evidence needed for the sandbox exercise.
+Real AWS staging acceptance is blocked. The base image correction
+eliminated detected critical findings and left high findings in 12
+images. Preserved the gate and continued authorized local tests.

@@ -182,7 +182,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: Human-approved deploy, provider smoke, IAM negatives, approved sandbox reboot.
 - Acceptance: CloudTrail correlation; runner denied direct AWS; teardown record.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: BLOCKED. Credential-free preparation and the authorization runbook are available. Live AWS, provider, IAM, CloudTrail, and teardown acceptance are NOT RUN.
 
 ## AO-027 — Load/recovery tests
 - Dependencies: 021,026

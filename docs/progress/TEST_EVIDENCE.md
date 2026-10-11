@@ -291,3 +291,11 @@ counts overlap with the unit and integration suites.
   Across 14 images there are zero critical and 411 high finding instances.
   The same library finding may appear in more than one image. OPA and
   Loki passed. The other 12 targets remain blocked for publication.
+
+## AO-026
+
+- PASS credential-free predecessor tests, provider wire checks, runner proof
+  negatives, recovery rehearsal and Terraform mock plan validation.
+- BLOCKED actual AWS staging due to release scans and lack of approved
+  account, region, retention, budget, network decisions and explicit
+  authorization. All live service checks are NOT RUN.
