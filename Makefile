@@ -181,3 +181,11 @@ container-scan:
 .PHONY: recovery-test
 recovery-test: check-config
 	$(PY_RUN) pytest -s -q tests/integration/test_archive_restore.py
+
+.PHONY: benchmark
+benchmark: check-config
+	PYTHONPATH=.:packages/domain-models:packages/telemetry:packages/model-providers:apps/control-api:services/tool-gateway:services/workflow-worker:services/agent-runner $(PY_RUN) python -m scripts.benchmark
+
+.PHONY: resilience-test
+resilience-test: check-config
+	$(PY_RUN) pytest tests/integration/test_api_recovery.py tests/integration/test_temporal_workflow.py tests/integration/test_dispatch.py

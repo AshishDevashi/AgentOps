@@ -299,3 +299,17 @@ counts overlap with the unit and integration suites.
 - BLOCKED actual AWS staging due to release scans and lack of approved
   account, region, retention, budget, network decisions and explicit
   authorization. All live service checks are NOT RUN.
+
+## AO-027
+
+- PASS `make benchmark` execution and its configured HTTP and error
+  thresholds. 50 k6 VUs for ten minutes, 16,365 requests, 26.98 req/s,
+  Control API p95 63.55 ms, policy p95 10.22 ms. Strict 50 RUNNING goal
+  failed at 42, with 50 in flight including queued. See [raw evidence
+  locations and timing](../BENCHMARK.md).
+- PASS API restart and database outage case after correcting a fixture
+  issue. Docker reallocates an ephemeral PostgreSQL port after stop/start.
+  The test now reconnects on the actual port and still asserts fail-closed
+  outage behavior and a single preserved execution.
+- PASS two Temporal recovery tests, two dispatch fault tests, and prior
+  isolated restore evidence. AWS recovery and load remain NOT RUN.

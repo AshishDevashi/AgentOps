@@ -85,3 +85,76 @@ def test_task_binding_is_scoped_and_consumed_once(database: Database) -> None:
                 ).first()
                 is None
             )
+
+
+def test_ecs_launch_pins_private_task_and_only_passes_challenge(
+    database: Database,
+) -> None:
+    from uuid import UUID
+
+    from agentops_worker.ecs_launcher import EcsLauncher, Placement
+
+    ecs = "arn:aws:ecs:eu-west-2:123456789012"
+    placement = Placement(
+        "eu-west-2",
+        f"{ecs}:cluster/agentops-staging",
+        f"{ecs}:task-definition/agentops-staging-runner:9",
+        ("subnet-01234567", "subnet-01234568"),
+        "sg-01234567",
+    )
+    task = f"{ecs}:task/agentops-staging/" + "a" * 32
+
+    with sign_in_fixture(database, ("operator", "developer", "admin")) as owner:
+        response = owner.client.post(
+            "/api/v1/executions",
+            headers=owner.headers(),
+            json=ready_submission(database, owner),
+        )
+        assert response.status_code == 202
+        worker = database.engines["worker"]
+        execution = UUID(response.json()["id"])
+        with transaction(worker, team_id=owner.team) as connection:
+            connection.execute(
+                text("UPDATE agentops.executions SET state='RUNNING' WHERE id=:id"),
+                {"id": execution},
+            )
+        turn = issue(worker, owner.team, execution, 1)
+
+        class ECS:
+            def run_task(self, **fields: object) -> dict[str, object]:
+                rendered = str(fields)
+                assert turn.token not in rendered and turn.nonce not in rendered
+                assert fields["cluster"] == placement.cluster
+                assert fields["taskDefinition"] == placement.task
+                assert fields["clientToken"] == str(turn.id)
+                assert fields["count"] == 1 and fields["enableExecuteCommand"] is False
+                assert fields["networkConfiguration"] == {
+                    "awsvpcConfiguration": {
+                        "subnets": list(placement.subnets),
+                        "securityGroups": [placement.group],
+                        "assignPublicIp": "DISABLED",
+                    }
+                }
+                return {"tasks": [{"taskArn": task}]}
+
+            def describe_tasks(
+                self, *, cluster: str, tasks: list[str]
+            ) -> dict[str, object]:
+                assert cluster == placement.cluster and tasks == [task]
+                return {
+                    "tasks": [
+                        {"lastStatus": "STOPPED", "containers": [{"exitCode": 0}]}
+                    ]
+                }
+
+        EcsLauncher(worker, placement).launch(ECS(), turn, 10)
+        with transaction(worker, team_id=owner.team) as connection:
+            row = connection.execute(
+                text(
+                    "SELECT bootstrap_task,bootstrap_challenge FROM agentops.runtime_sessions WHERE id=:id"
+                ),
+                {"id": turn.id},
+            ).one()
+            assert row.bootstrap_task == task and isinstance(
+                row.bootstrap_challenge, UUID
+            )

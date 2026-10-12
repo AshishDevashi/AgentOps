@@ -189,7 +189,7 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: k6 synthetic load, worker and DB recovery, restore benchmark.
 - Acceptance: Publish raw results, compare SRS targets; disclose failures.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Local benchmark and recovery completed. Control and policy latency passed. Peak RUNNING concurrency was 42 and the strict 50-running target failed. AWS-specific load and recovery remain blocked by AO-026.
 
 ## AO-028 — Release and academic evidence
 - Dependencies: 027

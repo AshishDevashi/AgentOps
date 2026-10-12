@@ -44,3 +44,12 @@ provider decisions and the evidence needed for the sandbox exercise.
 Real AWS staging acceptance is blocked. The base image correction
 eliminated detected critical findings and left high findings in 12
 images. Preserved the gate and continued authorized local tests.
+
+## AO-027
+
+The ten-minute k6 test used 50 distinct users and real local services.
+It achieved 50 in-flight executions, 42 simultaneously RUNNING,
+63.55 ms Control API p95, and 10.22 ms policy p95. The strict
+50 RUNNING target remains unmet. The recovered database retained API
+sessions and the one committed execution after Control API restart.
+AWS capacity and recovery remain unverified.
