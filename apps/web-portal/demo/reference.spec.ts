@@ -1,7 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Video } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { signIn } from "../e2e/support";
+
+const captureDirectory = process.env.AGENTOPS_E2E_CAPTURE_DIR;
 
 const cases = [
   ["aws-infrastructure-investigator", "Synthetic inventory found"],
@@ -10,6 +13,14 @@ const cases = [
   ["incident-investigator", "does not establish a root cause"],
   ["sandbox-remediator", "Synthetic reboot receipt:"],
 ] as const;
+
+async function capture(page: Page, image: string) {
+  if (captureDirectory)
+    await page.screenshot({
+      path: join(captureDirectory, image),
+      fullPage: true,
+    });
+}
 
 test("all five reference agents and negative cases run end to end in fake mode", async ({
   page,
@@ -74,9 +85,12 @@ test("all five reference agents and negative cases run end to end in fake mode",
   const review = await browser.newContext({
     baseURL: origin,
     ignoreHTTPSErrors: true,
+    recordVideo: captureDirectory ? { dir: test.info().outputDir } : undefined,
   });
+  let reviewVideo: Video | null = null;
   try {
     const approver = await review.newPage();
+    reviewVideo = approver.video();
     await signIn(approver, "local-approver");
     await approver
       .getByRole("combobox", { name: "Team" })
@@ -99,6 +113,7 @@ test("all five reference agents and negative cases run end to end in fake mode",
       await expect(
         page.getByText("Tool dispatch", { exact: true }),
       ).toHaveCount(4);
+      if (remediate) await capture(page, "approved-remediation.png");
       console.log(
         `${name}: two synthetic tools completed and a report was returned.`,
       );
@@ -134,11 +149,16 @@ test("all five reference agents and negative cases run end to end in fake mode",
     expect(
       record.data.some((event) => event.action === "approval.rejected"),
     ).toBeTruthy();
+    await capture(page, "rejected-remediation.png");
     console.log(
       "Verified the forbidden-resource denial, rejected remediation, and committed audit event.",
     );
   } finally {
     await review.close();
+    if (captureDirectory && reviewVideo) {
+      await reviewVideo.saveAs(join(captureDirectory, "approver.webm"));
+      await reviewVideo.delete();
+    }
   }
 });
 

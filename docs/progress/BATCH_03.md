@@ -53,3 +53,24 @@ It achieved 50 in-flight executions, 42 simultaneously RUNNING,
 50 RUNNING target remains unmet. The recovered database retained API
 sessions and the one committed execution after Control API restart.
 AWS capacity and recovery remain unverified.
+
+## AO-028
+
+Prepared `1.0.0-rc.1` with the developer and examiner guides, release
+evidence, academic report, diagrams, presentation, viva and disclosure.
+The clean archived checkout installed from locks, preserved a committed
+record across shutdown and startup, and enforced reset confirmation.
+The final Python suite passed 113 tests with 83.02% core line coverage.
+Browser acceptance, the five-agent demo and the signed audit restore
+passed. Image and infrastructure security findings remain release gates.
+See the [final verification record](TEST_EVIDENCE.md#ao-028-final-local-commands)
+and [release criteria](FINAL_RELEASE_STATUS.md).
+
+| Ticket | Local commit |
+|---|---|
+| AO-023 | `583edc2` workloads, `b5646bf` image remediation |
+| AO-024 | `ae96ac4` federated delivery |
+| AO-025 | `fa8eb3b` archive and restore |
+| AO-026 | `f6423d0` staging authorization package |
+| AO-027 | `01d5a8a` load and recovery |
+| AO-028 | `docs(AO-028): prepare the local release candidate and evidence` |

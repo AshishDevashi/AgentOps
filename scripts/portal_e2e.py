@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import signal
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
@@ -150,7 +151,7 @@ def provision_registry(database: Database) -> None:
 
 
 @contextmanager
-def workflow_runtime(database: Database) -> Iterator[str]:
+def workflow_runtime(database: Database, *, approval_ttl: int = 15) -> Iterator[str]:
     database.compose.argv.extend(
         ["--file", str(ROOT / "infrastructure/local/temporal-access.yaml")]
     )
@@ -170,7 +171,7 @@ def workflow_runtime(database: Database) -> Iterator[str]:
         "operator", "namespace", "create", "--namespace", namespace
     )
     settings = InvocationSettings(
-        token_bytes(32), token_bytes(32), Evaluator(opa), approval_ttl=15
+        token_bytes(32), token_bytes(32), Evaluator(opa), approval_ttl=approval_ttl
     )
     gateway = create_gateway(
         database.engines["gateway"], local_fake=True, invocations=settings
@@ -289,27 +290,57 @@ def portal(
             service.join(timeout=10)
 
 
-if __name__ == "__main__":
-    demo = argv[1:] == ["--demo"]
+def main() -> None:
+    arguments = argv[1:]
+    if arguments not in ([], ["--demo"], ["--serve"]):
+        raise SystemExit(
+            "Expected --demo or --serve, or no argument for browser acceptance."
+        )
+    demo, interactive = arguments == ["--demo"], arguments == ["--serve"]
+    password = os.environ.get("AGENTOPS_GRAFANA_PASSWORD") if interactive else None
+    if interactive and not password:
+        raise SystemExit("Set AGENTOPS_GRAFANA_PASSWORD for the local demo account.")
+    stop = Event()
+    if interactive:
+        # Make and uv can both forward the terminal signal to this process.
+        # Leave cleanup uninterrupted while the disposable contexts unwind.
+        def stop_demo(_: int, __: object) -> None:
+            stop.set()
+
+        signal.signal(signal.SIGINT, stop_demo)
+        signal.signal(signal.SIGTERM, stop_demo)
+    capture = demo and os.environ.get("AGENTOPS_CAPTURE_DEMO") == "1"
+    artifacts = ROOT / ".local/release/demo"
+    if capture:
+        artifacts.mkdir(parents=True, exist_ok=True)
     with (
         TemporaryDirectory(prefix="agentops-e2e-") as temporary,
         database_project() as database,
+        dashboard(password) if demo or interactive else nullcontext() as evidence,
+        workflow_runtime(database, approval_ttl=900 if interactive else 15) as opa,
+        portal(database, Path(temporary), opa, demo=demo or interactive) as origin,
     ):
-        with (
-            dashboard() if demo else nullcontext() as evidence,
-            workflow_runtime(database) as opa,
-            portal(database, Path(temporary), opa, demo=demo) as origin,
-        ):
-            run(
-                ["pnpm", "--filter", "@agentops/web-portal", "run", "e2e"],
-                cwd=ROOT,
-                env={
-                    **os.environ,
-                    "AGENTOPS_E2E_ORIGIN": origin,
-                    "AGENTOPS_E2E_DEMO": "1" if demo else "0",
-                },
-                check=True,
-                timeout=180,
-            )
-            if evidence is not None:
-                verify(database.engines["migration"], evidence)
+        if interactive:
+            print(f"AgentOps fake-mode portal  {origin}", flush=True)
+            print(f"Grafana  {os.environ['AGENTOPS_GRAFANA_ORIGIN']}", flush=True)
+            print("Press Ctrl-C to stop this disposable stack.", flush=True)
+            stop.wait()
+            return
+        run(
+            ["pnpm", "--filter", "@agentops/web-portal", "run", "e2e"],
+            cwd=ROOT,
+            env={
+                **os.environ,
+                "AGENTOPS_E2E_ORIGIN": origin,
+                "AGENTOPS_E2E_DEMO": "1" if demo else "0",
+                "AGENTOPS_E2E_CAPTURE_DIR": str(artifacts) if capture else "",
+            },
+            check=True,
+            timeout=180,
+        )
+        if evidence is not None:
+            verify(database.engines["migration"], evidence)
+
+
+if __name__ == "__main__":
+    main()

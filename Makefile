@@ -188,4 +188,30 @@ benchmark: check-config
 
 .PHONY: resilience-test
 resilience-test: check-config
-	$(PY_RUN) pytest tests/integration/test_api_recovery.py tests/integration/test_temporal_workflow.py tests/integration/test_dispatch.py
+	$(PY_RUN) pytest tests/integration/test_api_recovery.py tests/integration/test_temporal_workflow.py tests/integration/test_dispatch.py tests/integration/test_runner_identity.py
+
+.PHONY: demo-serve
+demo-serve: portal-build check-config
+	PYTHONPATH=.:packages/domain-models:packages/telemetry:packages/model-providers:apps/control-api:services/tool-gateway:services/workflow-worker $(PY_RUN) python -m scripts.portal_e2e --serve
+
+.PHONY: coverage
+coverage: check-config
+	mkdir -p .local/release
+	COVERAGE_FILE=.local/release/.coverage $(PY_RUN) coverage run -m pytest
+	COVERAGE_FILE=.local/release/.coverage $(PY_RUN) coverage json --fail-under=0 -o .local/release/coverage.json
+	COVERAGE_FILE=.local/release/.coverage $(PY_RUN) coverage report
+
+.PHONY: docs-check
+docs-check:
+	$(PY_RUN) python -m scripts.check_documentation
+
+.PHONY: infra-security-modules
+infra-security-modules:
+	@test "$$(trivy --version | head -n 1)" = "Version: 0.77.0" || { echo "Install Trivy 0.77.0." >&2; exit 1; }
+	@cache_dir="$$(mktemp -d)" || exit 1; \
+	trap 'rm -rf "$$cache_dir"' EXIT; \
+	status=0; \
+	for module in infrastructure/terraform/modules/*; do \
+		trivy --cache-dir "$$cache_dir" config --skip-check-update --tf-exclude-downloaded-modules --severity HIGH,CRITICAL --exit-code 1 "$$module" || status=1; \
+	done; \
+	exit "$$status"

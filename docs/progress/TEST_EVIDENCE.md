@@ -313,3 +313,30 @@ counts overlap with the unit and integration suites.
   outage behavior and a single preserved execution.
 - PASS two Temporal recovery tests, two dispatch fault tests, and prior
   isolated restore evidence. AWS recovery and load remain NOT RUN.
+
+## AO-028 final local commands
+
+| Check | Observed result |
+|---|---|
+| `make bootstrap lint typecheck test compose-config portal-contract-check docs-check` | PASS. Locked Python and frontend bootstrap, lint, mypy, TypeScript, generated API schema, and local Compose configuration. The final standalone unit rerun passed 71 tests in 4.21 s. |
+| `make coverage` | PASS. 113 Python tests (71 unit and 42 integration) passed in 194.64 s. Core line coverage was 83.02% over 3,810 statements, above the 80% threshold. Machine-readable report at `.local/release/coverage.json`. |
+| Clean staged-tree archive, `make bootstrap up down up`, reset guard | PASS. No pre-existing virtual environment or node modules. A synthetic committed row survived normal shutdown and startup. Reset without confirmation was rejected, and confirmed cleanup affected only the isolated checkout. |
+| `make e2e` and `AGENTOPS_CAPTURE_DEMO=1 make demo` | PASS. Three Chromium journeys in 31.1 s. The final captured five-agent journey passed in 21.6 s and verified audit, trace and Prometheus evidence. Two genuine screenshots and separate operator and approver recordings are in `.local/release/demo/`. Verified that both WebM videos contain VP9 streams (22.2 s operator and 19.4 s approver). |
+| `make portal-build`, `make portal-contract-check`, `make docs-check` | PASS. The Vite bundle built, the generated OpenAPI and TypeScript matched, and the repository link check covered 58 Markdown documents. |
+| `make demo-serve` with a generated Grafana password | PASS. The HTTPS application health check and authenticated Grafana health check responded on loopback. A terminal-style interrupt removed the disposable networks and PostgreSQL volume. |
+| `make resilience-test` | PASS. Seven checks in 71.70 s, including API and database outage, worker replay, uncertain dispatch, runner deadline and gateway transport timeout. The runner retried with a fresh capability, the interrupted capability was revoked and zero tool invocations were created for the stalled gateway scenario. |
+| `make recovery-test` | PASS. One isolated restore test in 13.91 s. Backup 0.125 s, import and verification 0.250 s after target readiness, signed sequence 3 and no synthetic committed record gap. |
+| `make security security-regression` | PASS. No secret leaks or known locked Python or pnpm vulnerabilities. 80 security checks in 26.28 s. |
+| `make infra-check` | PASS. Formatting, three root validations, 21 mock plans and the default-root configuration gate. |
+| `make infra-security-modules` | FAIL. Standalone scanning exposed AWS-0053 and AWS-0132 for the intended HTTPS ALB and ALB log bucket. Both are unsuppressed and require review. |
+| `make container-build container-smoke` | PASS. 14 Linux ARM64 image targets and a read-only HTTPS portal and runner smoke. |
+| `make container-scan` | FAIL. Zero critical and 411 high finding instances. 14 vulnerability reports and 14 SBOMs. |
+| `docker build --platform linux/amd64 --target runner` and read-only runner import | PASS. Emulated x86_64, UID 10001, network disabled. |
+| Hosted CI, independent security review, live AWS plan/apply, real providers, cloud IAM and cloud load/restore | NOT RUN. |
+
+The first full final pytest attempt had 111 passes and one restart-fixture
+failure. The restart test now discovers the reallocated PostgreSQL port
+before reconnecting. The targeted recovery and full coverage reruns passed.
+The first interactive shutdown received two terminal interrupts while
+cleaning up. The subsequent run handled both signals and completed cleanup.
+Pytest reported one Starlette TestClient deprecation warning.

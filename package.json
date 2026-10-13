@@ -1,5 +1,6 @@
 {
   "name": "agentops-workspace",
+  "version": "1.0.0-rc.1",
   "private": true,
   "license": "Apache-2.0",
   "packageManager": "pnpm@12.25.1",

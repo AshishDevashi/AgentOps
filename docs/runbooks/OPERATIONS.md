@@ -1,6 +1,6 @@
 # Operational runbooks
 ## Local setup
-Follow the [foundation checks](../../README.md#foundation-checks) to install the
+Follow the [foundation checks](../../README.md#quick-start) to install the
 locked toolchain and run the current checks. Copy `.env.example` to `.env` to
 prepare local fake mode if you need a local configuration file.
 
@@ -25,7 +25,7 @@ when invoking `make integration` to verify that image variant explicitly.
 
 PostgreSQL 17.12 serves separate `agentops`, `temporal`,
 `temporal_visibility`, and `keycloak` databases. Keycloak and Temporal use
-separate non-superuser roles. The `agentops` database is empty for AO-003.
+separate non-superuser roles. Install the AgentOps roles and migrations before serving traffic.
 PostgreSQL initializes roles and databases on first startup. The pinned
 Temporal 1.32.2 admin tools initialize and update only the Temporal schemas
 before the server starts.
@@ -155,3 +155,20 @@ manifests through the Control API. It verifies authorized reads, a
 forbidden resource, an independently approved synthetic remediation, a
 rejected remediation, the audit event, and the corresponding trace and
 metric. The disposable fixtures and dashboard data are removed afterward.
+
+## Diagnostic procedures
+
+| Symptom | Operator action |
+|---|---|
+| Startup or health check fails | Verify configured fake mode, pinned image versions, loopback ports and Compose health. Read `make logs`. Check `/livez` for the portal and `/readyz` for the Control API. |
+| Execution is queued or stuck | Correlate its timeline, worker log and trace. Check Temporal and outbox lag. Preserve the journal and restart a failed worker once the dependency is healthy. |
+| Pending approval | Confirm the digest, policy epoch, expiry and independent reviewer. Rejected or expired approvals require a new execution. |
+| Policy dependency is unavailable | Keep operations blocked. Restore the reviewed evaluator and rerun the deny matrix. Check the active policy version and refresh the execution if it is stale. |
+| Database unavailable | Reject mutations and new dispatch. Recover the connection or perform an isolated restore. Verify the audit chain and reconcile committed state with Temporal before resuming. |
+| Uncertain tool write | Freeze the invocation and inspect provider receipts or CloudTrail under the approved reader role. Record the independent reconciliation decision. |
+| Suspected credential exposure | Revoke affected workload roles or sessions, retain evidence, rotate through the secret system, and verify listener and task restarts. Use new workload trust material only after confirming trust anchors. |
+
+Use the [staging runbook](AWS_STAGING.md) for authorized deployment and
+cleanup, the [rollout procedure](PIPELINE.md) for a compatible rollback,
+and the [audit and recovery procedure](AUDIT_RECOVERY.md) for backup,
+restore, signer rotation, or audit integrity investigation.

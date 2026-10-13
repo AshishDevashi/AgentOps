@@ -1,89 +1,52 @@
-# AgentOps — implementation specification pack
-Approved architectural direction and detailed design baseline v1.0 (2026-12-01).
+# AgentOps
 
-## Start here
-1. Read AGENTS.md and docs/PRODUCT_REQUIREMENTS.md.
-2. Read SYSTEM_ARCHITECTURE, THREAT_MODEL and the ADRs.
-3. Read the relevant contracts and specifications for the first backlog ticket.
-4. Implement the next approved backlog ticket, verify its acceptance criteria, and submit it for review.
+AgentOps is a self-hosted platform for teams that want AI-assisted cloud
+investigation and remediation with enforceable boundaries. Agents are
+versioned YAML manifests. Operators run them through a browser portal,
+reviewers decide sensitive actions independently, and auditors can trace
+a decision back to its execution.
 
-## Document map
-- docs/PRODUCT_REQUIREMENTS.md and SRS.md: scope and requirements.
-- docs/SYSTEM_ARCHITECTURE.md, DOMAIN_MODELS.md, DATABASE_SCHEMA.md, API_CONTRACTS.md: architectural and interface baseline.
-- docs/specifications/: runtime, identity, gateway, policies, approvals, telemetry, UI, cloud and engineering rules.
-- contracts/: declarative manifests, interface specifications, OpenAPI, and JSON Schema.
-- docs/adr/: approved decisions and proposed defaults.
-- docs/IMPLEMENTATION_BACKLOG.md: dependency-ordered work.
-- docs/TESTING_STRATEGY.md and DEFINITION_OF_DONE.md: release gates.
-- docs/runbooks/: operational procedures.
-- docs/academic/: evaluation, report and demo.
+The local release candidate demonstrates the stack with synthetic data.
+The AWS staging configuration is available for review of private ECS
+workloads, RDS, and scoped IAM. See the [release gates](docs/progress/FINAL_RELEASE_STATUS.md).
 
-Priority: security invariants > contracts > backlog > examples. Raise contradictions in an ADR before implementation. All non-approved choices are proposed defaults subject to review. Use a dedicated AWS sandbox; no production account or real customer data. The project is licensed under Apache-2.0.
+## Architecture
 
-## Foundation checks
-
-Use Git, Make, the Node and uv versions in `.node-version` and `.uv-version`,
-and the pnpm version in `package.json`. Make uses uv to locate or install the
-exact Python version in `.python-version`. For the same tooling as CI, put
-actionlint 1.7.12 and Gitleaks 8.30.1 on `PATH`. First-time installs and
-dependency advisory checks need access to the public package registries.
-
-```sh
-make bootstrap
-make lint
-make typecheck
-make test
-make security
+```mermaid
+flowchart LR
+  User[Browser] --> Portal[React portal and FastAPI BFF]
+  Portal --> IdP[OIDC]
+  Portal --> PG[(PostgreSQL and transactional outbox)]
+  PG --> Worker[Temporal worker]
+  Worker <--> Temporal[Temporal]
+  Worker --> Runner[Fixed runner for one active turn]
+  Runner --> Gateway[Private tool gateway and model proxy]
+  Worker --> Gateway
+  Gateway --> PG
+  Gateway --> OPA[Open Policy Agent]
+  Gateway --> Models[Fake, OpenAI-compatible or Bedrock]
+  Gateway --> Tools[Fixed adapters and STS]
+  Portal & Worker & Gateway --> Trace[OTel Collector]
+  Trace --> Grafana[Prometheus, Tempo, Loki and Grafana]
 ```
 
-Optionally copy `.env.example` to `.env` to prepare local configuration. The
-foundation checks accept only the local environment, fake model and tool
-providers, and disabled AWS instance metadata. They read the file as data.
-Keep local configuration and credentials outside version control.
+The BFF owns identity and team checks. PostgreSQL stores business state,
+policies, approvals and redacted audit history. Temporal resumes executions
+after durable approval waits. The runner uses a one-turn capability and
+has no infrastructure permissions. The gateway validates tool schemas
+and the current OPA policy, consumes valid approvals transactionally,
+and records uncertain provider outcomes for reconciliation. Cloud
+operations are routed through preconfigured roles and resource scopes.
 
-`make security` scans Git history and staged and tracked worktree changes with
-redaction, then audits the Python and pnpm dependency sets against published
-advisories. Stage intended source files before running the secret check so it
-includes new files. See the workflow for tool download pins and the same checks
-on pull requests.
+The stack uses Python, FastAPI, SQLAlchemy, Alembic, React, TypeScript,
+PostgreSQL, Temporal, Keycloak for local OIDC, OPA, Docker Compose,
+Terraform, ECS Fargate, and OpenTelemetry. [Architecture and decisions](docs/SYSTEM_ARCHITECTURE.md)
 
-See [the foundation review](docs/adr/AO-001_REVIEW.md)
-for open decisions and [the license](LICENSE) for the terms of use.
+## Quick start
 
-## Local Compose
-
-Use a local Docker Engine and the Docker Compose plugin. Run the foundation
-bootstrap first, then start the fake-mode infrastructure.
-
-```sh
-make compose-config
-make up
-make status
-make logs
-make integration
-make down
-```
-
-Keycloak OIDC discovery is available at
-`http://127.0.0.1:8080/realms/agentops-local/.well-known/openid-configuration`.
-Set `AGENTOPS_KEYCLOAK_PORT` to a different local port if 8080 is occupied.
-PostgreSQL, Temporal, OPA, and Keycloak management have no published host ports.
-The stack uses synthetic database credentials and requires no AWS or model API keys.
-
-`make down` preserves database data. To erase the local Compose database
-volume for this checkout, run `make reset-demo CONFIRM_LOCAL_RESET=1`.
-The smoke suite runs in its own temporary Compose project and cleans up the
-synthetic data it creates. See the [local operations runbook](docs/runbooks/OPERATIONS.md#local-setup)
-for readiness, command behavior, and troubleshooting.
-
-Batch 01 adds the local Control API, private gateway, and Temporal worker.
-Follow the [core platform runbook](docs/runbooks/OPERATIONS.md#run-the-local-core-platform)
-for loopback configuration, migrations, and startup. Verification results
-are recorded in [batch test evidence](docs/progress/TEST_EVIDENCE.md).
-
-## Local demonstration
-
-With Docker running and the foundation tools installed, run:
+Install Git, Make, Docker with Compose, OpenSSL, and the versions of
+Python, Node, uv, and pnpm pinned in the repository. The first run needs
+access to public package and image registries. Start Docker and run:
 
 ```sh
 make bootstrap
@@ -91,16 +54,85 @@ pnpm --filter @agentops/web-portal exec playwright install chromium
 make demo
 ```
 
-The demo starts disposable loopback services, registers and runs five
-synthetic agents, and verifies approval, denial, audit, trace, and metric
-evidence. See the [operations runbook](docs/runbooks/OPERATIONS.md#reference-demonstration)
-for reproduction details. To use the portal interactively, follow the
-[local portal setup](docs/runbooks/OPERATIONS.md#local-portal).
+The demo starts isolated loopback services and runs a real browser.
+It publishes and executes five synthetic agents, then verifies a forbidden
+request, independent approval, rejected remediation, audit, trace and
+metrics. Capture screenshots and browser video with `AGENTOPS_CAPTURE_DEMO=1 make demo`.
+The command removes its own disposable service data.
 
-## Terraform foundation
+To use the portal and Grafana interactively:
 
-`make infra-check` checks formatting, security configuration, and mock plans
-for the sandbox state and network roots. It uses Terraform 1.14.8, locked
-AWS provider 6.74.0, and Trivy 0.77.0. See the
-[Terraform foundation runbook](infrastructure/terraform/README.md) for
-the state layout, endpoint boundaries, and staging review gates.
+```sh
+export AGENTOPS_GRAFANA_PASSWORD="$(openssl rand -hex 16)"
+make demo-serve
+```
+
+Open the printed HTTPS loopback portal URL. Sign in as
+`local-operator` with `local-operator-demo`. Open a private browser session
+for `local-approver` with `local-approver-demo` and select **Platform**.
+Use the printed Grafana URL and sign in as `local-observer` with the
+password set above. This disposable stack uses a locally generated
+certificate. Stop it with **Ctrl-C**.
+
+In the portal choose **Agents → New agent**, validate and publish one of
+the versioned YAML manifests under `agents/`, and select its version
+under **Executions → New execution**. The demo guide includes exact tasks
+and the independent approval journey. [Demo walkthrough](docs/academic/DEMO_GUIDE.md)
+
+## Persistent local infrastructure
+
+```sh
+make up
+make status
+make logs
+make down
+```
+
+`make down` preserves the checkout's PostgreSQL volume. A confirmed
+`make reset-demo CONFIRM_LOCAL_RESET=1` intentionally removes it. The
+[local operations runbook](docs/runbooks/OPERATIONS.md) shows persistent
+application configuration, database roles, and loopback ports.
+
+## Verification
+
+```sh
+make bootstrap lint typecheck test
+make integration db-test security-regression e2e
+make security recovery-test resilience-test coverage docs-check
+make container-build container-smoke container-scan
+make infra-check infra-security-modules
+make benchmark
+```
+
+Install actionlint 1.7.12, Gitleaks 8.30.1, Terraform 1.14.8, Trivy 0.77.0, jq
+and k6 2.1.0 for the respective targets. The infrastructure suite uses
+mocked AWS providers and skips backend initialization. The benchmark uses
+disposable fake providers and writes raw output under `.local/`.
+The image scan produces vulnerability reports and CycloneDX SBOMs.
+[Verification record](docs/progress/TEST_EVIDENCE.md)
+
+## Repository and contracts
+
+| Path | Contents |
+|---|---|
+| `apps/` | FastAPI Control API, React portal |
+| `services/` | Temporal worker, fixed runner, gateway |
+| `packages/` | Domain contracts, model adapters and telemetry |
+| `database/` | Roles, migrations and transaction helpers |
+| `contracts/` | OpenAPI, manifest schema, and fixed tool catalog |
+| `agents/`, `policies/` | Synthetic agent manifests and reviewed Rego |
+| `infrastructure/`, `observability/` | Images, Terraform and Compose telemetry |
+| `docs/`, `tests/` | Runbooks, test evidence, academic report and verification |
+
+## AWS and limits
+
+The local candidate leaves cloud workflow authorization disabled. An
+approved sandbox plan requires an AWS account, region and provider
+approval, private networking and identity verification, and a passing
+release image gate. The lower-cost staging and production-reference
+roots use separate state and settings. Cloud availability, throughput,
+IAM and recovery remain unverified. Container dependency findings
+and nearby operational limits are recorded with the release evidence.
+[AWS authorization guide](docs/runbooks/AWS_STAGING.md) · [Security assessment](docs/security/FINAL_ASSESSMENT.md)
+
+AgentOps is licensed under [Apache 2.0](LICENSE).

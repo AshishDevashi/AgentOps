@@ -1,6 +1,6 @@
 [project]
 name = "agentops-workspace"
-version = "0.1.0"
+version = "1.0.0rc1"
 requires-python = "==3.12.*"
 license = "Apache-2.0"
 dependencies = [
@@ -25,6 +25,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "coverage==7.18.0",
     "mypy==2.4.1",
     "pip-audit==2.10.1",
     "pytest==9.2.0",
@@ -54,3 +55,17 @@ testpaths = ["tests"]
 pythonpath = [".", "apps/control-api", "packages/domain-models", "packages/telemetry", "packages/model-providers", "services/tool-gateway", "services/workflow-worker", "services/agent-runner"]
 addopts = "--strict-config --strict-markers"
 markers = ["integration: requires a local Docker Engine and Docker Compose"]
+
+
+[tool.coverage.run]
+relative_files = true
+source = [
+    "apps/control-api", "services", "packages/domain-models",
+    "packages/model-providers", "packages/telemetry", "database", "tools",
+]
+omit = ["database/migrations/*"]
+
+[tool.coverage.report]
+precision = 2
+show_missing = true
+fail_under = 80

@@ -14,3 +14,11 @@ Before coding: state ticket, files, dependencies, acceptance tests, threats and 
 
 ## Commands to implement
 `make bootstrap`, `make up`, `make down`, `make lint`, `make typecheck`, `make test`, `make integration`, `make e2e`, `make security`, `make demo`, `make reset-demo`. CI uses the same targets. Destructive reset requires explicit local-only confirmation.
+
+## Release evidence
+Run the local acceptance targets from README using disposable synthetic
+fixtures. Record the exact observed results and cite test or scanner
+artifacts. Keep backend state, private plans, credentials and generated
+runtime evidence out of Git. Staging IAM and live qualification require
+explicit sandbox approval. Production and hosted release status require
+their actual acceptance evidence and human sign-off.

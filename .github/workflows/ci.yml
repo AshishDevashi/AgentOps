@@ -51,9 +51,9 @@ jobs:
       - run: make test
       - run: make security
       - run: make compose-config
-      - run: make integration
+      - run: make coverage
       - run: make db-test security-regression
-      - run: make portal-contract-check
+      - run: make portal-contract-check docs-check
       - run: pnpm --filter @agentops/web-portal exec playwright install --with-deps chromium
       - run: make e2e
 
@@ -81,6 +81,7 @@ jobs:
           tar -xzf trivy.tar.gz trivy
           echo "$tools_dir" >> "$GITHUB_PATH"
       - run: make infra-check
+      - run: make infra-security-modules
 
   release-images:
     strategy:

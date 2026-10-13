@@ -78,3 +78,12 @@ the invocation or returns its existing journal state. The same proof
 mechanism authenticates the worker. Timeline event types now include
 `tool.dispatch` and `tool.reconciled` with references and status only.
 `POST /internal/turns/{id}/model` runner scoped token, message refs, model request; proxy loads configuration server-side, returns typed response. `POST /internal/turns/{id}/result` runner submits decision with turn nonce; one committed result per turn. `GET /internal/turns/{id}/context` returns bounded redacted task/context. `POST /internal/invocations` worker proposes stable ordinal and args; `POST /internal/invocations/{id}/dispatch` worker requests dispatch; gateway independently loads exact authorized state. `GET /internal/invocations/{id}` worker status; `POST /internal/invocations/{id}/reconcile` admin-mediated via control API (no external repeat). No public route for internal APIs. Publish OpenAPI 3.1 in implementation, generate TS client, validate schema compatibility in CI. Health `/livez` process; `/readyz` dependency readiness; neither exposes secrets.
+
+## Generated release contract
+
+Use the [OpenAPI 3.1 document](../contracts/control-api.openapi.json) for
+the implemented HTTP operations, status codes and response models.
+`make portal-contract-check` verifies it and the generated TypeScript
+client against the Control API. Internal runner and worker endpoints
+have a separate workload identity boundary and stay outside the public
+contract.

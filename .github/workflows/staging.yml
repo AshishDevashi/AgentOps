@@ -33,6 +33,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Validate reviewed change reference
+        env:
+          CHANGE_RECORD: ${{ inputs.change_record }}
+        run: '[[ "$CHANGE_RECORD" =~ ^[A-Z]+-[0-9]+$ ]]'
       - name: Install pinned Terraform
         run: |
           tools_dir="$(mktemp -d)"
@@ -53,10 +57,7 @@ jobs:
           AGENTOPS_STATE_BUCKET: ${{ vars.AWS_STATE_BUCKET }}
           AGENTOPS_STATE_KMS_ARN: ${{ vars.AWS_STATE_KMS_ARN }}
           AGENTOPS_STAGING_TFVARS: ${{ secrets.STAGING_TFVARS }}
-          CHANGE_RECORD: ${{ inputs.change_record }}
-        run: |
-          [[ "$CHANGE_RECORD" =~ ^[A-Z]+-[0-9]+$ ]]
-          sh scripts/staging_plan.sh >> "$GITHUB_STEP_SUMMARY"
+        run: sh scripts/staging_plan.sh >> "$GITHUB_STEP_SUMMARY"
 
   release:
     if: github.ref == 'refs/heads/main' && vars.AGENTOPS_CLOUD_AUTHORIZED == 'true' && inputs.operation != 'plan'

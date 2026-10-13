@@ -99,8 +99,8 @@ def provision(engine: Engine) -> None:
 
 
 @contextmanager
-def dashboard() -> Iterator[httpx.Client]:
-    password = token_urlsafe(24)
+def dashboard(password: str | None = None) -> Iterator[httpx.Client]:
+    password = password or token_urlsafe(24)
     stack = Observability(f"agentops-demo-obs-{uuid4().hex}", "0", "0", password)
     try:
         stack.compose("up", "-d", "--wait", "--wait-timeout", "90")

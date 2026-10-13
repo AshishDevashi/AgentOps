@@ -196,4 +196,4 @@ Execute in dependency order. Each ticket requires tests, actual command results,
 - Scope: README, diagrams, runbooks, demo, report, SBOM and release notes.
 - Acceptance: Clean install, security review, DoD checklist, human release approval.
 - Deliverables: code/config in the relevant repository module, automated tests or reproducible verification commands, updated contracts/docs and PR evidence.
-- Status: TODO.
+- Status: Local release candidate and academic evidence prepared. Clean installation, browser demo and coverage passed. Final release remains blocked by security findings, the strict concurrency target and external verification. See [release status](progress/FINAL_RELEASE_STATUS.md).
